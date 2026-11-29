@@ -419,8 +419,8 @@ const HP = [["Pull-up", "", 4], ["Row / FL Pull-up", "", 3], ["Glute Bridge / No
 const HU = [["Dips", "", 4], ["Pike / Handstand Push-up Progression", "", 3], ["Pistol Squat", "", 2],
             ["Lateral Raises", "A", 3], ["Triceps Extensions", "A", 3], ["Lying Leg Raises", "B", 3], ["Core 2 Push (Side Plank)", "B", 3]];
 const GKB = [["Pull-up", "", 4], ["Dips", "", 4], ["Pistol Squat", "", 4]];
-const GK = { GKA: [["Row / FL Pull-up", "", 4], ["Pike / Handstand Push-up Progression", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 4]],
-             GKB_H1: [...GKB, ...H1], GKB_H2: [...GKB, ...H2], HPULL: HP, HPUSH: HU };
+const GKA = [["Row / FL Pull-up", "", 4], ["Pike / Handstand Push-up Progression", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 3]];
+const GK = { GKA, GKA_H1: [...GKA, ...H1], GKA_H2: [...GKA, ...H2], GKB, GKB_H1: [...GKB, ...H1], GKB_H2: [...GKB, ...H2], HPULL: HP, HPUSH: HU };
 Object.keys(FOCUS_PATTERNS).forEach(tf => Object.assign(FOCUS_PATTERNS[tf], GK));
 const GK_FOCUS = new Set(Object.keys(GK));
 const H_NAMES = new Set([...H1, ...H2].map(x => x[0]));
@@ -443,9 +443,8 @@ function rirText(ex, data) {
   const r = RIR_MAIN(i.w);
   return r === "1-2" && (ex.name.startsWith("Pike") || ex.name === "Pistol Squat") ? "2" : r;
 }
-const PLAN_WEEK = { Mon: { focus: "EMOM", activity: "tomorrow" }, Tue: { focus: "none", activity: "today" },
-                    Wed: { focus: "EMOM", activity: "none" }, Thu: { focus: "EMOM", activity: "none" },
-                    Sat: { focus: "HPULL", activity: "none" }, Sun: { focus: "HPUSH", activity: "none" } };
+const PLAN_WEEK = { Mon: { focus: "GKA", activity: "tomorrow" }, Tue: { focus: "none", activity: "today" },
+                    Thu: { focus: "GKB_H1", activity: "none" }, Sat: { focus: "GKB_H2", activity: "none" } };
 const planDay = k => (blockInfo(k) ? PLAN_WEEK[weekdayOf(k)] || null : null);
 
 // sets given by the day type (for example 5 on a full body day), if any
@@ -455,8 +454,8 @@ const slotsOf = day => slotsFor(day.tf, day.focus);
 const exercisesOfFocus = tf => [...new Set(Object.values(FOCUS_PATTERNS[tf]).flat().map(([n]) => n))].map(n => EX[n]);
 
 const F_NONE = "none";
-const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push" };
-const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps" };
+const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push" };
+const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps" };
 const A_NONE = "none", A_TODAY = "today", A_NEXT = "tomorrow";
 
 const ST_UP = "Level up";
@@ -978,7 +977,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  Object.entries(FOCUS_LABEL).forEach(([v, l]) => fsel.add(new Option(l, v)));
+  Object.entries(FOCUS_LABEL).filter(([v]) => (v !== "HPULL" && v !== "HPUSH") || v === data.focus).forEach(([v, l]) => fsel.add(new Option(l, v)));
   fsel.value = data.focus;
   fsel.onchange = () => { const d = ensureDay(viewDate); d.focus = fsel.value; d.tf = state.focus; save(); render(); };
   panel.append(fsel);
