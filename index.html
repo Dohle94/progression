@@ -470,7 +470,7 @@ function omsLine(ex, data) {
   const pct = ex.name === "Deadlift" && i.phase === "OP" ? ` (≈${[70, 80, 90, 75, 85, 95][i.pw - 1]} % of 1RM)` : "";
   return `${reps} · RIR ${t[1]}${pct}`;
 }
-const OMS_PLAN = { OP: ["OPA", "OPB", "OPC"], MT: ["MTA", "MTA", "MTB"], SP: ["SPM", "SP1", "SP2"] };
+const OMS_PLAN = { OP: ["OPA", "OPC", "OPB"], MT: ["MTA", "MTA", "MTB"], SP: ["SPM", "SP1", "SP2"] };
 function planFor(phase, wd) {
   const f = OMS_PLAN[phase];
   if (wd === "Mon") return { focus: f[0], activity: "none" };
