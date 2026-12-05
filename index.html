@@ -341,6 +341,7 @@ DEFAULT_LADDERS["Triceps Extensions"] = [
   "Overhead Triceps Extension, 7.5 kg, 3 s Lowering", "Overhead Triceps Extension, 15 kg", "Overhead Triceps Extension, 15 kg, 3 s Lowering"
 ];
 
+DEFAULT_LADDERS["Deadlift"] = Array.from({ length: 33 }, (_, i) => `Deadlift, ${40 + 5 * i} kg`);
 DEFAULT_LADDERS["DB Deadlift"] = [
   "DB Deadlift, 2×7.5 kg", "DB Deadlift, 2×15 kg", "DB Deadlift, 2×15 kg, 3 s Lowering",
   "Single-Leg DB RDL, 1×7.5 kg", "Single-Leg DB RDL, 1×15 kg", "Single-Leg DB RDL, 1×15 kg, 3 s Lowering"
@@ -377,7 +378,8 @@ const EXERCISES = [
   ["Triceps Extensions", "Push", 3, 10, 15, "reps"],
   ["Lying Leg Raises", "Core", 3, 8, 12, "reps"],
   ["Chin-up", "Pull", 3, 5, 10, "reps"],
-  ["DB Deadlift", "Legs", 3, 5, 10, "reps"]
+  ["DB Deadlift", "Legs", 3, 5, 10, "reps"],
+  ["Deadlift", "Legs", 3, 3, 8, "reps"]
 ].map(([name, group, sets, min, max, unit]) => ({ name, group, sets, min, max, unit, start: 1 }));
 const EX = Object.fromEntries(EXERCISES.map(e => [e.name, e]));
 
@@ -431,7 +433,7 @@ const GKC = [["Dips", "", 3], ["Knee Push-up Progression", "", 3], ["Pike / Hand
 const GKA = [["Pull-up", "", 4], ["Row / FL Pull-up", "", 4], ["Chin-up", "", 4], ["Dips", "", 3], ["Knee Push-up Progression", "", 3], ["Pistol Squat", "", 3], ["Glute Bridge / Nordic Curl Progression", "", 3], ["Core Pull (Ab Wheel)", "A", 3], ["Core 2 Push (Side Plank)", "A", 3]];
 const GK = { GKA, GKA_H1: [...GKA, ...H1], GKA_H2: [...GKA, ...H2], GKB, GKC, GKB_H1: [...GKB, ...H1], GKB_H2: [...GKB, ...H2], HPULL: HP, HPUSH: HU, H1, H2 };
 Object.keys(FOCUS_PATTERNS).forEach(tf => Object.assign(FOCUS_PATTERNS[tf], GK));
-const OMS_PAT = { OPA: [["Pike / Handstand Push-up Progression", "", 3], ["Row / FL Pull-up", "", 3], ["DB Deadlift", "", 3]], OPB: [["Dips", "", 3], ["Pull-up", "", 3], ["Pistol Squat", "", 3]],
+const OMS_PAT = { OPA: [["Deadlift", "", 3], ["Pull-up", "", 3], ["Pike / Handstand Push-up Progression", "", 3]], OPB: [["Pull-up", "", 3], ["Dips", "", 3], ["Pistol Squat", "", 3]], OPC: [["Pull-up", "", 3], ["Dips", "", 3], ["Deadlift", "", 3]],
   MTA: [["Pull-up", "", 4], ["Dips", "", 4], ["Pistol Squat", "", 4], ["Row / FL Pull-up", "", 4]], MTB: [["Pull-up", "", 4], ["Dips", "", 4], ["Pistol Squat", "", 4], ["Row / FL Pull-up", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 4]],
   SPM: [["Pull-up", "", 3], ["Dips", "", 3], ["Pistol Squat", "", 3]], SP1: [["Dips", "", 4], ["Pike / Handstand Push-up Progression", "", 4], ["Lateral Raises", "", 3], ["Split Squat / Lunge Progression", "", 4]], SP2: [["Chin-up", "", 4], ["Row / FL Pull-up", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 4], ["Biceps Curls", "", 3]] };
 const OMS_CUSTOM_KEY = "progression-oms-clusters-v1";
@@ -458,16 +460,17 @@ const OMS_OP = [["3-5×5", "4"], ["3-5×5", "3"], ["3-4×3", "1"], ["3-5×5", "4
 const OMS_MT = [["4×8", "4"], ["4×6", "4"], ["4×3", "4, last set of one lift AMRAP (RIR 1)"]];
 const OMS_MS = [["3×6", "4"], ["3×5", "3"], ["3×3", "3"]];
 const OMS_H = [["4×12", "3"], ["4×10", "2"], ["4×8", "2"]];
-const OMS_FOCUS = new Set(["OPA", "OPB", "MTA", "MTB", "SPM", "SP1", "SP2"]);
+const OMS_FOCUS = new Set(["OPA", "OPB", "OPC", "MTA", "MTB", "SPM", "SP1", "SP2"]);
 function omsLine(ex, data) {
   const i = blockInfo(viewDate);
   if (!i || !OMS_FOCUS.has(data.focus)) return "";
   const j = (i.pw - 1) % 3;
   const t = i.phase === "OP" ? OMS_OP[i.pw - 1] : i.phase === "MT" ? OMS_MT[j] : (data.focus === "SPM" ? OMS_MS : OMS_H)[j];
   const reps = data.focus === "MTB" && ex.name.startsWith("Glute Bridge") ? (j === 2 ? "1×3" : "4×5") : t[0];
-  return `${reps} · RIR ${t[1]}`;
+  const pct = ex.name === "Deadlift" && i.phase === "OP" ? ` (≈${[70, 80, 90, 75, 85, 95][i.pw - 1]} % of 1RM)` : "";
+  return `${reps} · RIR ${t[1]}${pct}`;
 }
-const OMS_PLAN = { OP: ["OPA", "OPB", "OPB"], MT: ["MTA", "MTA", "MTB"], SP: ["SPM", "SP1", "SP2"] };
+const OMS_PLAN = { OP: ["OPA", "OPB", "OPC"], MT: ["MTA", "MTA", "MTB"], SP: ["SPM", "SP1", "SP2"] };
 function planFor(phase, wd) {
   const f = OMS_PLAN[phase];
   if (wd === "Mon") return { focus: f[0], activity: "none" };
@@ -486,8 +489,8 @@ const slotsOf = day => slotsFor(day.tf, day.focus);
 const exercisesOfFocus = tf => [...new Set(Object.values(FOCUS_PATTERNS[tf]).flat().map(([n]) => n))].map(n => EX[n]);
 
 const F_NONE = "none";
-const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
-const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
+const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
+const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
 const A_NONE = "none", A_TODAY = "today", A_NEXT = "tomorrow";
 
 const ST_UP = "Level up";
@@ -2011,7 +2014,7 @@ function omsSettings() {
   box.innerHTML = "";
   box.append(emH("h3", {}, "OMS clusters"), emH("p", { class: "note" }, "Exercises and sets of each OMS day type: Operator (weeks 1-6), Mass (7-12), Specificity (13-18). The weekly reps and RIR targets stay as defined."));
   const names = EXERCISES.map(e => e.name);
-  [["Operator", ["OPA", "OPB"]], ["Mass Template", ["MTA", "MTB"]], ["Specificity", ["SPM", "SP1", "SP2"]]].forEach(([g, foci]) => foci.forEach(f => {
+  [["Operator", ["OPA", "OPB", "OPC"]], ["Mass Template", ["MTA", "MTB"]], ["Specificity", ["SPM", "SP1", "SP2"]]].forEach(([g, foci]) => foci.forEach(f => {
     const d = emH("details", {}, emH("summary", {}, `${g} · ${FOCUS_LABEL[f]}`)), body = emH("div", { class: "body" });
     d.append(body);
     const edit = fn => { omsCustom[f] = JSON.parse(JSON.stringify(omsCustom[f] || OMS_DEFAULT[f])); fn(omsCustom[f]); omsSave(); draw(); };
