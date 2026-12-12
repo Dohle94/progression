@@ -443,17 +443,33 @@ function omsApply() { const all = { ...OMS_DEFAULT, ...omsCustom }; Object.keys(
 function omsSave() { try { localStorage.setItem(OMS_CUSTOM_KEY, JSON.stringify(omsCustom)); } catch (e) { /* ignore */ } omsApply(); }
 omsApply();
 const OMS_HIDE = new Set(["HPULL", "HPUSH", "OPA", "OPB", "OPC", "MTA", "MTB", "SPM", "SP1", "SP2"]);
-const GKM_KEY = "progression-gkm-v1";
-const GKM_DEFAULT = { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Pistol Squat", "Deadlift"] };
-let gkmSlots = (() => { try { const v = JSON.parse(localStorage.getItem(GKM_KEY) || "null"); if (v && v.push && v.pull && v.legs) return v; } catch (e) { /* ignore */ } return JSON.parse(JSON.stringify(GKM_DEFAULT)); })();
-function gkmApply() {
-  const mix = [];
-  for (let i = 0; i < 3; i++) mix.push(gkmSlots.push[i], gkmSlots.pull[i]);
-  const pat = [...mix, ...gkmSlots.legs].filter(Boolean).map(n => [n, "", 3]);
-  Object.keys(FOCUS_PATTERNS).forEach(tf => { FOCUS_PATTERNS[tf].GKM = pat; });
+const GKM_KEY = "progression-gkm-v2";
+const MOD_ORDER = { GKM: ["push", "pull", "legs"], PUSHM: ["push", "legs", "core"], PULLM: ["pull", "legs", "core"] };
+const MOD_COUNT = { GKM: { push: 3, pull: 3, legs: 2 }, PUSHM: { push: 3, legs: 1, core: 1 }, PULLM: { pull: 3, legs: 1, core: 1 } };
+const MOD_DEFAULT = {
+  GKM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Pistol Squat", "Deadlift"] },
+  PUSHM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], legs: ["Pistol Squat"], core: ["Core Pull (Ab Wheel)"] },
+  PULLM: { pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Deadlift"], core: ["Lying Leg Raises"] }
+};
+let modSlots = (() => {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(GKM_KEY) || "null"); } catch (e) { /* ignore */ }
+  if (!v) { try { const old = JSON.parse(localStorage.getItem("progression-gkm-v1") || "null"); if (old && old.push && old.pull && old.legs) v = { GKM: old }; } catch (e) { /* ignore */ } }
+  const out = JSON.parse(JSON.stringify(MOD_DEFAULT));
+  if (v) Object.keys(out).forEach(f => { if (v[f]) Object.assign(out[f], v[f]); });
+  return out;
+})();
+function modApply() {
+  Object.keys(MOD_ORDER).forEach(f => {
+    const sl = modSlots[f], names = [];
+    if (f === "GKM") { for (let i = 0; i < 3; i++) names.push(sl.push[i], sl.pull[i]); names.push(...sl.legs); }
+    else MOD_ORDER[f].forEach(k => names.push(...sl[k]));
+    const pat = names.filter(Boolean).map(n => [n, "", 3]);
+    Object.keys(FOCUS_PATTERNS).forEach(tf => { FOCUS_PATTERNS[tf][f] = pat; });
+  });
 }
-function gkmSave() { try { localStorage.setItem(GKM_KEY, JSON.stringify(gkmSlots)); } catch (e) { /* ignore */ } gkmApply(); }
-gkmApply();
+function modSave() { try { localStorage.setItem(GKM_KEY, JSON.stringify(modSlots)); } catch (e) { /* ignore */ } modApply(); }
+modApply();
 const GK_FOCUS = new Set(Object.keys(GK));
 const H_NAMES = new Set([...H1, ...H2].map(x => x[0]));
 
@@ -494,7 +510,8 @@ function planFor(phase, wd) {
 const planDay = k => {
   if (!blockInfo(k)) return null;
   const wd = weekdayOf(k);
-  if (wd === "Mon" || wd === "Thu" || wd === "Sat") return { focus: "GKM", activity: "none" };
+  if (wd === "Mon" || wd === "Fri") return { focus: "PULLM", activity: "none" };
+  if (wd === "Thu" || wd === "Sun") return { focus: "PUSHM", activity: "none" };
   return wd === "Tue" ? { focus: "none", activity: "today" } : null;
 };
 const effPhase = () => state.phase;
@@ -506,8 +523,8 @@ const slotsOf = day => slotsFor(day.tf, day.focus);
 const exercisesOfFocus = tf => [...new Set(Object.values(FOCUS_PATTERNS[tf]).flat().map(([n]) => n))].map(n => EX[n]);
 
 const F_NONE = "none";
-const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
-const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
+const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", PUSHM: "Push (modular)", PULLM: "Pull (modular)", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
+const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", PUSHM: "PuM", PULLM: "PlM", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
 const A_NONE = "none", A_TODAY = "today", A_NEXT = "tomorrow";
 
 const ST_UP = "Level up";
@@ -1016,7 +1033,7 @@ function render() {
   panel.append(head);
   const blkInfo = blockInfo(viewDate), blkNote = document.createElement("p");
   blkNote.className = "note";
-  blkNote.textContent = blkInfo ? `Plan: Mon, Thu, Sat modular GK, Tue Jiu-Jitsu · week ${blkInfo.w} of the plan` : (blockStart ? "No plan before the start date." : "No plan set.");
+  blkNote.textContent = blkInfo ? `Plan: Mon + Fri pull, Thu + Sun push, Tue Jiu-Jitsu · week ${blkInfo.w} of the plan` : (blockStart ? "No plan before the start date." : "No plan set.");
   const blkBtn = document.createElement("button");
   blkBtn.className = "small";
   blkBtn.textContent = blockStart ? "Restart plan this week" : "Start plan this week";
@@ -1058,15 +1075,16 @@ function render() {
   bodyCard.append(bwLab, slLab);
   panel.append(bodyCard);
 
-  // modular GK: choose the exercise of every slot (3 push, 3 pull, 2 legs)
-  if (data.focus === "GKM") {
-    const gk = document.createElement("section");
+  // modular days: choose the exercise of every slot
+  if (MOD_ORDER[data.focus]) {
+    const f = data.focus, sl = modSlots[f], gk = document.createElement("section");
     gk.className = "card";
     gk.append(emH("h3", {}, "Exercises of this workout"));
-    [["push", "Push"], ["pull", "Pull"], ["legs", "Legs"]].forEach(([key, grp]) => gkmSlots[key].forEach((cur, i) => {
-      const used = [...gkmSlots.push, ...gkmSlots.pull, ...gkmSlots.legs];
-      const opts = [["", "–"], ...EXERCISES.filter(e => e.group === grp && (e.name === cur || !used.includes(e.name))).map(e => [e.name, e.name])];
-      gk.append(emH("div", { class: "row" }, emH("label", {}, `${grp} ${i + 1}`), emSel(opts, cur, v => { gkmSlots[key][i] = v; gkmSave(); render(); }, `${grp} ${i + 1}`)));
+    const GRP = { push: "Push", pull: "Pull", legs: "Legs", core: "Core" };
+    MOD_ORDER[f].forEach(key => sl[key].forEach((cur, i) => {
+      const used = MOD_ORDER[f].flatMap(k => sl[k]);
+      const opts = [["", "–"], ...EXERCISES.filter(e => e.group === GRP[key] && (e.name === cur || !used.includes(e.name))).map(e => [e.name, e.name])];
+      gk.append(emH("div", { class: "row" }, emH("label", {}, `${GRP[key]} ${i + 1}`), emSel(opts, cur, v => { sl[key][i] = v; modSave(); render(); }, `${GRP[key]} ${i + 1}`)));
     }));
     panel.append(gk);
   }
