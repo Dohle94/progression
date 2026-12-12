@@ -863,18 +863,20 @@ const clamp01 = x => Math.min(1, Math.max(0, x));
 const dayNum = k => { const [y, m, d] = k.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
 const lastSetOf = reps => { const v = reps.filter(x => !Number.isNaN(x)); return v.length ? v[v.length - 1] : 0; };
 
-// level number plus the position of the last set inside the rep range: level 7, last set 8 of 5-10 reps = 6.6.
-// The last set is the one that catches up last, so it shows when all sets have reached the new rep level.
-function scoreOf(ex, stage, lastSet) {
+// level number plus the average position of all sets inside the rep range: level 7, sets 8/7/6 of 5-10 reps = 6.4.
+// Every extra repetition in any set moves the score, so progress in the first sets is visible too.
+function scoreOf(ex, stage, reps) {
+  const v = (Array.isArray(reps) ? reps : [reps]).filter(x => !Number.isNaN(x));
+  const mean = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
   const range = maxOf(ex) - minOf(ex);
-  return stage - 1 + (range > 0 ? clamp01((lastSet - minOf(ex)) / range) : 0);
+  return stage - 1 + (range > 0 ? clamp01((mean - minOf(ex)) / range) : 0);
 }
 
 // actual: every logged day. ideal: the path from the first logged day if every session followed the target,
 // plus `future` more sessions at your average training interval
 function progressSeries(ex, future = 3) {
   const tl = timeline(ex).filter(e => e.logged);
-  const actual = tl.map((e, i) => ({ i, k: e.k, day: dayNum(e.k), stage: e.stage, reps: e.reps, score: scoreOf(ex, e.stage, lastSetOf(e.reps)) }));
+  const actual = tl.map((e, i) => ({ i, k: e.k, day: dayNum(e.k), stage: e.stage, reps: e.reps, score: scoreOf(ex, e.stage, e.reps) }));
   const ideal = [];
   if (tl.length) {
     const n = setsOf(ex, tl[tl.length - 1].data), min = minOf(ex), max = maxOf(ex), top = maxStage(ex);
@@ -893,7 +895,7 @@ function progressSeries(ex, future = 3) {
         else vals = raiseOne(vals, max, step);
       }
       const day = i < tl.length ? actual[i].day : actual[actual.length - 1].day + (i - tl.length + 1) * gap;
-      ideal.push({ i, day, stage, score: scoreOf(ex, stage, vals[n - 1]), future: i >= tl.length });
+      ideal.push({ i, day, stage, score: scoreOf(ex, stage, vals), future: i >= tl.length });
     }
   }
   return { actual, ideal };
