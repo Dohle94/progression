@@ -343,6 +343,8 @@ DEFAULT_LADDERS["Triceps Extensions"] = [
 
 DEFAULT_LADDERS["Knee Push-up Progression"].push(...VEST(KG("Deep Push-ups", [5, 10, 15, 20, 25, 30])));
 DEFAULT_LADDERS["Diamond Push-ups"] = ["Incline Diamond Push-ups", "Diamond Push-ups", "Diamond Push-ups, 3 s Lowering", ...VEST(KG("Diamond Push-ups", [5, 10, 15]))];
+DEFAULT_LADDERS["Shrimp Squats"] = ["Shrimp Squat, Hand Support", "Shrimp Squat, High Box", "Shrimp Squat, Low Box", "Shrimp Squat", "Shrimp Squat, 3 s Lowering", ...VEST(KG("Shrimp Squat", [5, 10, 15]))];
+DEFAULT_LADDERS["Sissy Squats"] = ["Sissy Squat, Hand Support", "Sissy Squat", "Sissy Squat, 3 s Lowering", "Sissy Squat, Deep", ...VEST(KG("Sissy Squat", [5, 10, 15]))];
 DEFAULT_LADDERS["Deadlift"] = Array.from({ length: 33 }, (_, i) => `Deadlift, ${40 + 5 * i} kg`);
 DEFAULT_LADDERS["DB Deadlift"] = [
   "DB Deadlift, 2×7.5 kg", "DB Deadlift, 2×15 kg", "DB Deadlift, 2×15 kg, 3 s Lowering",
@@ -382,7 +384,9 @@ const EXERCISES = [
   ["Chin-up", "Pull", 3, 5, 10, "reps"],
   ["DB Deadlift", "Legs", 3, 5, 10, "reps"],
   ["Deadlift", "Legs", 3, 3, 8, "reps"],
-  ["Diamond Push-ups", "Push", 3, 8, 15, "reps"]
+  ["Diamond Push-ups", "Push", 3, 8, 15, "reps"],
+  ["Shrimp Squats", "Legs", 3, 6, 12, "reps"],
+  ["Sissy Squats", "Legs", 3, 8, 15, "reps"]
 ].map(([name, group, sets, min, max, unit]) => ({ name, group, sets, min, max, unit, start: 1 }));
 const EX = Object.fromEntries(EXERCISES.map(e => [e.name, e]));
 
@@ -436,7 +440,8 @@ const GKC = [["Dips", "", 3], ["Knee Push-up Progression", "", 3], ["Pike / Hand
 const GKA = [["Pull-up", "", 4], ["Row / FL Pull-up", "", 4], ["Chin-up", "", 4], ["Dips", "", 3], ["Knee Push-up Progression", "", 3], ["Pistol Squat", "", 3], ["Glute Bridge / Nordic Curl Progression", "", 3], ["Core Pull (Ab Wheel)", "A", 3], ["Core 2 Push (Side Plank)", "A", 3]];
 const GK = { GKA, GKA_H1: [...GKA, ...H1], GKA_H2: [...GKA, ...H2], GKB, GKC, GKB_H1: [...GKB, ...H1], GKB_H2: [...GKB, ...H2], HPULL: HP, HPUSH: HU, H1, H2 };
 Object.keys(FOCUS_PATTERNS).forEach(tf => Object.assign(FOCUS_PATTERNS[tf], GK));
-const OMS_PAT = { GA: [["Pike / Handstand Push-up Progression", "", 4], ["Chin-up", "", 4], ["Deadlift", "", 4], ["Face Pulls", "A", 3], ["Lateral Raises", "A", 3], ["Split Squat / Lunge Progression", "B", 3], ["Glute Bridge / Nordic Curl Progression", "B", 3], ["Core Pull (Ab Wheel)", "C", 3], ["Lying Leg Raises", "C", 3]], GB: [["Knee Push-up Progression", "", 4], ["Pull-up", "", 4], ["Pistol Squat", "", 4], ["Dips", "A", 3], ["Row / FL Pull-up", "A", 3], ["Biceps Curls", "B", 3], ["Diamond Push-ups", "B", 3], ["Core Pull (Ab Wheel)", "C", 3], ["Core 2 Push (Side Plank)", "C", 3]],
+const OMS_PAT = { GHA: [["Dips", "A", 4], ["Row / FL Pull-up", "A", 4], ["Pike / Handstand Push-up Progression", "B", 3], ["Face Pulls", "B", 3], ["Triceps Extensions", "C", 3], ["Biceps Curls", "C", 3], ["Shrimp Squats", "D", 3], ["Glute Bridge / Nordic Curl Progression", "D", 3], ["Split Squat / Lunge Progression", "E", 2], ["Calf Raise Progression", "E", 2]], GHB: [["Planche Push-up Progression", "A", 4], ["Chin-up", "A", 4], ["Pike / Handstand Push-up Progression", "B", 3], ["Face Pulls", "B", 3], ["Triceps Extensions", "C", 3], ["Biceps Curls", "C", 3], ["Sissy Squats", "D", 3], ["Glute Bridge / Nordic Curl Progression", "D", 3], ["Split Squat / Lunge Progression", "E", 2], ["Calf Raise Progression", "E", 2]],
+  GA: [["Pike / Handstand Push-up Progression", "", 4], ["Chin-up", "", 4], ["Deadlift", "", 4], ["Face Pulls", "A", 3], ["Lateral Raises", "A", 3], ["Split Squat / Lunge Progression", "B", 3], ["Glute Bridge / Nordic Curl Progression", "B", 3], ["Core Pull (Ab Wheel)", "C", 3], ["Lying Leg Raises", "C", 3]], GB: [["Knee Push-up Progression", "", 4], ["Pull-up", "", 4], ["Pistol Squat", "", 4], ["Dips", "A", 3], ["Row / FL Pull-up", "A", 3], ["Biceps Curls", "B", 3], ["Diamond Push-ups", "B", 3], ["Core Pull (Ab Wheel)", "C", 3], ["Core 2 Push (Side Plank)", "C", 3]],
   OPA: [["Deadlift", "", 3], ["Pull-up", "", 3], ["Pike / Handstand Push-up Progression", "", 3]], OPB: [["Pull-up", "", 3], ["Dips", "", 3], ["Pistol Squat", "", 3]], OPC: [["Pull-up", "", 3], ["Dips", "", 3], ["Deadlift", "", 3]],
   MTA: [["Pull-up", "", 4], ["Dips", "", 4], ["Pistol Squat", "", 4], ["Row / FL Pull-up", "", 4]], MTB: [["Pull-up", "", 4], ["Dips", "", 4], ["Pistol Squat", "", 4], ["Row / FL Pull-up", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 4]],
   SPM: [["Pull-up", "", 3], ["Dips", "", 3], ["Pistol Squat", "", 3]], SP1: [["Dips", "", 4], ["Pike / Handstand Push-up Progression", "", 4], ["Lateral Raises", "", 3], ["Split Squat / Lunge Progression", "", 4]], SP2: [["Chin-up", "", 4], ["Row / FL Pull-up", "", 4], ["Glute Bridge / Nordic Curl Progression", "", 4], ["Biceps Curls", "", 3]] };
@@ -527,8 +532,8 @@ const slotsOf = day => slotsFor(day.tf, day.focus);
 const exercisesOfFocus = tf => [...new Set(Object.values(FOCUS_PATTERNS[tf]).flat().map(([n]) => n))].map(n => EX[n]);
 
 const F_NONE = "none";
-const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A (old)", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B (old)", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", GA: "GK A", GB: "GK B", PUSHM: "Push (modular)", PULLM: "Pull (modular)", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
-const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", GA: "A", GB: "B", PUSHM: "PuM", PULLM: "PlM", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
+const FOCUS_LABEL = { none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A (old)", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B (old)", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", GA: "GK A", GB: "GK B", GHA: "GKH A", GHB: "GKH B", PUSHM: "Push (modular)", PULLM: "Pull (modular)", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
+const FOCUS_SHORT = { none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", GA: "A", GB: "B", GHA: "HA", GHB: "HB", PUSHM: "PuM", PULLM: "PlM", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
 const A_NONE = "none", A_TODAY = "today", A_NEXT = "tomorrow";
 
 const ST_UP = "Level up";
@@ -1082,13 +1087,13 @@ function render() {
   panel.append(bodyCard);
 
   // GK A / GK B: choose the exercise of every row (3 anchors, 3 supersets)
-  if (data.focus === "GA" || data.focus === "GB") {
+  if (["GA", "GB", "GHA", "GHB"].includes(data.focus)) {
     const f = data.focus, cur = omsCustom[f] || OMS_DEFAULT[f], box = document.createElement("section");
     box.className = "card";
     box.append(emH("h3", {}, "Exercises of this workout"));
     const all = EXERCISES.map(e => e.name);
     cur.forEach((x, i) => {
-      const label = i < 3 ? `Anchor ${i + 1}` : `Superset ${Math.floor((i - 3) / 2) + 1}${(i - 3) % 2 ? "b" : "a"}`;
+      const label = data.focus.startsWith("GH") ? `Pair ${Math.floor(i / 2) + 1}${i % 2 ? "b" : "a"}` : (i < 3 ? `Anchor ${i + 1}` : `Superset ${Math.floor((i - 3) / 2) + 1}${(i - 3) % 2 ? "b" : "a"}`);
       const opts = all.filter(n => n === x[0] || !cur.some(y => y[0] === n)).map(n => [n, n]);
       box.append(emH("div", { class: "row" }, emH("label", {}, label), emSel(opts, x[0], v => {
         omsCustom[f] = JSON.parse(JSON.stringify(omsCustom[f] || OMS_DEFAULT[f])); omsCustom[f][i][0] = v; omsSave(); render();
@@ -2082,7 +2087,7 @@ function omsSettings() {
   box.innerHTML = "";
   box.append(emH("h3", {}, "Workout clusters"), emH("p", { class: "note" }, "Exercises and sets of each OMS day type: Operator (weeks 1-6), Mass (7-12), Specificity (13-18). The weekly reps and RIR targets stay as defined."));
   const names = EXERCISES.map(e => e.name);
-  [["GK", ["GA", "GB"]], ["Operator", ["OPA", "OPB", "OPC"]], ["Mass Template", ["MTA", "MTB"]], ["Specificity", ["SPM", "SP1", "SP2"]]].forEach(([g, foci]) => foci.forEach(f => {
+  [["GK", ["GA", "GB"]], ["GKH (hypertrophy)", ["GHA", "GHB"]], ["Operator", ["OPA", "OPB", "OPC"]], ["Mass Template", ["MTA", "MTB"]], ["Specificity", ["SPM", "SP1", "SP2"]]].forEach(([g, foci]) => foci.forEach(f => {
     const d = emH("details", {}, emH("summary", {}, `${g} · ${FOCUS_LABEL[f]}`)), body = emH("div", { class: "body" });
     d.append(body);
     const edit = fn => { omsCustom[f] = JSON.parse(JSON.stringify(omsCustom[f] || OMS_DEFAULT[f])); fn(omsCustom[f]); omsSave(); draw(); };
