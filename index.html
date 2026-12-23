@@ -336,6 +336,7 @@ DEFAULT_LADDERS["Biceps Curls"] = [
   "Biceps Curls, 2.5 kg", "Biceps Curls, 2.5 kg, 3 s Lowering", "Biceps Curls, 7.5 kg", "Biceps Curls, 7.5 kg, 3 s Lowering",
   "Biceps Curls, 15 kg", "Biceps Curls, 15 kg, 3 s Lowering"
 ];
+DEFAULT_LADDERS["Bench Dips"] = ["Bench Dips, Knees Bent", "Bench Dips, Legs Straight", "Bench Dips, Feet Elevated", "Bench Dips, Feet Elevated + 7.5 kg", "Bench Dips, Feet Elevated + 15 kg"];
 DEFAULT_LADDERS["Triceps Extensions"] = [
   "Close-Grip Push-ups, Incline", "Close-Grip Push-ups", "Overhead Triceps Extension, 2.5 kg", "Overhead Triceps Extension, 7.5 kg",
   "Overhead Triceps Extension, 7.5 kg, 3 s Lowering", "Overhead Triceps Extension, 15 kg", "Overhead Triceps Extension, 15 kg, 3 s Lowering"
@@ -380,6 +381,7 @@ const EXERCISES = [
   ["Face Pulls", "Pull", 3, 10, 15, "reps"],
   ["Biceps Curls", "Pull", 3, 8, 12, "reps"],
   ["Triceps Extensions", "Push", 3, 10, 15, "reps"],
+  ["Bench Dips", "Push", 3, 8, 15, "reps"],
   ["Lying Leg Raises", "Core", 3, 8, 12, "reps"],
   ["Chin-up", "Pull", 3, 5, 10, "reps"],
   ["DB Deadlift", "Legs", 3, 5, 10, "reps"],
@@ -453,12 +455,12 @@ function omsSave() { try { localStorage.setItem(OMS_CUSTOM_KEY, JSON.stringify(o
 omsApply();
 const OMS_HIDE = new Set(["GKA", "GKA_H1", "GKA_H2", "GKB", "GKC", "GKB_H1", "GKB_H2", "GKM", "PUSHM", "PULLM", "HPULL", "HPUSH", "OPA", "OPB", "OPC", "MTA", "MTB", "SPM", "SP1", "SP2"]);
 const GKM_KEY = "progression-gkm-v2";
-const MOD_ORDER = { GKM: ["push", "pull", "legs"], PUSHM: ["push", "legs", "core"], PULLM: ["pull", "legs", "core"], LEGSM: ["legs", "core"] };
-const MOD_COUNT = { GKM: { push: 3, pull: 3, legs: 2 }, PUSHM: { push: 3, legs: 1, core: 1 }, PULLM: { pull: 3, legs: 1, core: 1 }, LEGSM: { legs: 2, core: 2 } };
+const MOD_ORDER = { GKM: ["push", "pull", "legs"], PUSHM: ["push", "acc"], PULLM: ["pull", "acc"], LEGSM: ["legs", "core"] };
+const MOD_COUNT = { GKM: { push: 3, pull: 3, legs: 2 }, PUSHM: { push: 3, acc: 2 }, PULLM: { pull: 3, acc: 2 }, LEGSM: { legs: 2, core: 2 } };
 const MOD_DEFAULT = {
   GKM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Pistol Squat", "Deadlift"] },
-  PUSHM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], legs: ["Pistol Squat"], core: ["Core Pull (Ab Wheel)"] },
-  PULLM: { pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Deadlift"], core: ["Lying Leg Raises"] },
+  PUSHM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], acc: ["Lateral Raises", "Bench Dips"] },
+  PULLM: { pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], acc: ["Face Pulls", "Biceps Curls"] },
   LEGSM: { legs: ["Pistol Squat", "Deadlift"], core: ["Core Pull (Ab Wheel)", "Lying Leg Raises"] }
 };
 let modSlots = (() => {
@@ -1103,11 +1105,11 @@ function render() {
     const f = data.focus, sl = modSlots[f], gk = document.createElement("section");
     gk.className = "card";
     gk.append(emH("h3", {}, "Exercises of this workout"));
-    const GRP = { push: "Push", pull: "Pull", legs: "Legs", core: "Core" };
+    const GRP = { push: "Push", pull: "Pull", legs: "Legs", core: "Core", acc: f === "PULLM" ? "Pull" : "Push" };
     MOD_ORDER[f].forEach(key => sl[key].forEach((cur, i) => {
       const used = MOD_ORDER[f].flatMap(k => sl[k]);
       const opts = [["", "–"], ...EXERCISES.filter(e => e.group === GRP[key] && (e.name === cur || !used.includes(e.name))).map(e => [e.name, e.name])];
-      gk.append(emH("div", { class: "row" }, emH("label", {}, `${GRP[key]} ${i + 1}`), emSel(opts, cur, v => { sl[key][i] = v; modSave(); render(); }, `${GRP[key]} ${i + 1}`)));
+      gk.append(emH("div", { class: "row" }, emH("label", {}, key === "acc" ? `Accessory ${i + 1}` : `${GRP[key]} ${i + 1}`), emSel(opts, cur, v => { sl[key][i] = v; modSave(); render(); }, `${GRP[key]} ${i + 1}`)));
     }));
     panel.append(gk);
   }
