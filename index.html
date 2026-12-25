@@ -2114,5 +2114,89 @@ navigator.storage?.persist?.();   // asks the browser not to evict the data auto
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
+<script>
+(() => {
+  const TYPES = ["OK A", "OK B", "OK C", "UK + Core", "GK", "Push", "Pull"];
+  const P = "Pull-up", D = "Dips", R = "Row / FL Pull-up", K = "Pike / Handstand Push-up Progression", H = "Hip Hinge / RDL Progression",
+    S = "Split Squat / Lunge Progression", L = "Lying Leg Raises", W = "Core Pull (Ab Wheel)", U = "Knee Push-up Progression",
+    C = "Chin-up", F = "Face Pulls", B = "Biceps Curls", A = "Lateral Raises", T = "Bench Dips";
+  const DEF = { "OK A": [P, D, R, K, A, B], "OK B": [C, U, R, K, F, T], "OK C": [P, D, C, U, A, F], "UK + Core": [H, L, S, W],
+    GK: [P, D, H, R, K, S, L], Push: [D, K, U, S, A, T], Pull: [P, R, C, H, F, B] };
+  const main = document.querySelector("main"), box = document.createElement("div"), toggle = document.createElement("button");
+  let showOld = false, timer = null;
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const typeFor = d => ["OK A", "OK A", "UK + Core", "OK A", "OK B", "UK + Core", "OK C"][new Date(d + "T12:00").getDay()];
+  let date = today(), type = typeFor(date), mode = "EMOM";
+  const db = () => state.t27 || (state.t27 = { log: {}, tpl: {} });
+  const el = (tag, parent, text, props) => { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, props || {}); parent.append(e); return e; };
+  const select = (parent, opts, val, on) => { const s = el("select", parent); opts.forEach(o => s.add(new Option(o || "–", o))); s.value = val; s.onchange = () => on(s.value); return s; };
+  const total = x => x.r.reduce((a, v) => a + (+v || 0), 0) * (x.rounds || 1);
+  const text = (e, x) => e.m === "EMOM" ? `${x.r[0] || 0} × ${x.rounds} Runden` : x.r.filter(Boolean).join(", ");
+  const history = (n, m) => Object.values(db().log).filter(e => e.m === m).flatMap(e => e.ex.filter(x => x.n === n && total(x) > 0).map(x => ({ e, x }))).sort((a, b) => a.e.d.localeCompare(b.e.d));
+  function graph(parent, h) {
+    if (h.length < 2) return;
+    const v = h.slice(-12).map(o => total(o.x)), max = Math.max(...v);
+    const pts = v.map((y, i) => `${5 + i * 290 / (v.length - 1)},${55 - y / max * 48}`).join(" ");
+    el("div", parent).innerHTML = `<svg viewBox="0 0 300 60" width="100%"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2"/></svg><small>Gesamt je Einheit: ${v[0]} → ${v[v.length - 1]} (max. ${max})</small>`;
+  }
+  function beep() { try { const c = beep.c, o = c.createOscillator(); o.connect(c.destination); o.start(); o.stop(c.currentTime + .25); } catch (e) { /* no sound */ } }
+  function draw() {
+    clearInterval(timer);
+    box.textContent = "";
+    el("h2", box, "Training");
+    el("input", box, null, { type: "date", value: date }).onchange = e => { date = e.target.value || today(); type = typeFor(date); draw(); };
+    select(box, TYPES, type, v => { type = v; draw(); });
+    select(box, ["EMOM", "Sätze"], mode, v => { mode = v; draw(); });
+    const emom = mode === "EMOM", key = `${date}|${type}|${mode}`, tk = `${type}|${mode}`, old = db().log[key];
+    const count = emom ? 2 : 9;
+    const tpl = db().tpl[tk] || { n: Array.from({ length: count }, (_, i) => DEF[type][i] || ""), sets: Array(count).fill(3), min: 20 };
+    const names = old ? old.ex.map(x => x.n) : tpl.n.slice();
+    const min = old?.min || tpl.min;
+    const entry = old || { d: date, t: type, m: mode, min, ex: names.map((n, i) => ({ n, r: [], kg: "", rounds: emom ? min / 2 : 0, sets: tpl.sets[i] })) };
+    const keep = () => { db().tpl[tk] = { n: entry.ex.map(x => x.n), sets: entry.ex.map(x => x.sets), min: entry.min }; save(); };
+    const log = () => { db().log[key] = entry; keep(); };
+    const change = () => { if (db().log[key]) log(); else keep(); draw(); };
+    if (emom) select(box, ["20", "24", "30"], String(entry.min), v => { entry.min = +v; entry.ex.forEach(x => x.rounds = v / 2); change(); });
+    entry.ex.forEach((x, i) => {
+      const card = el("section", box);
+      el("strong", card, emom ? (i ? "Gerade Minuten" : "Ungerade Minuten") : `Übung ${i + 1}`);
+      select(card, ["", ...EXERCISES.map(e => e.name)], x.n, v => { x.n = v; x.r = []; x.kg = ""; change(); });
+      if (!x.n) return;
+      if (!emom) select(card, ["1", "2", "3", "4", "5", "6"], String(x.sets), v => { x.sets = +v; x.r.length = Math.min(x.r.length, +v); change(); }).title = "Sätze";
+      const h = history(x.n, mode).filter(o => o.e.d < date), last = h[h.length - 1];
+      el("div", card, last ? `Zuletzt (${last.e.d}): ${text(last.e, last.x)}${last.x.kg ? " · " + last.x.kg : ""}` : "Noch kein Eintrag seit dem Update");
+      el("input", card, null, { placeholder: "Stufe / Gewicht", value: x.kg || last?.x.kg || "" }).onchange = e => { x.kg = e.target.value; if (db().log[key]) log(); };
+      const unit = EX[x.n].unit;
+      for (let s = 0; s < (emom ? 1 : x.sets); s++)
+        el("input", card, null, { type: "number", inputMode: "numeric", placeholder: emom ? `${unit} je Runde` : `Satz ${s + 1} (${unit})`, value: x.r[s] || "" })
+          .oninput = e => { x.r[s] = e.target.value; if (!x.kg) x.kg = last?.x.kg || ""; log(); };
+      if (emom) { el("small", card, "Geschaffte Runden "); el("input", card, null, { type: "number", value: x.rounds }).onchange = e => { x.rounds = +e.target.value; if (db().log[key]) log(); }; }
+      graph(card, history(x.n, mode));
+    });
+    if (emom) {
+      const out = el("h3", box, "");
+      el("button", box, "Timer starten / stoppen").onclick = () => {
+        if (timer) { clearInterval(timer); timer = null; out.textContent = ""; return; }
+        beep.c = beep.c || new (window.AudioContext || window.webkitAudioContext)(); beep.c.resume();
+        navigator.wakeLock?.request("screen").catch(() => {});
+        const t0 = Date.now(); let prev = -1;
+        const tick = () => {
+          const sec = Math.floor((Date.now() - t0) / 1000), m = Math.floor(sec / 60);
+          if (m >= entry.min) { clearInterval(timer); timer = null; out.textContent = "Fertig!"; beep(); return; }
+          if (m !== prev) { prev = m; beep(); }
+          out.textContent = `Minute ${m + 1}/${entry.min} · ${60 - sec % 60} s · ${entry.ex[m % 2].n}`;
+        };
+        tick(); timer = setInterval(tick, 250);
+      };
+    }
+  }
+  const rest = [...main.children];
+  main.prepend(toggle, box);
+  const view = () => { rest.forEach(e => e.classList.toggle("t27-hide", !showOld)); box.style.display = showOld ? "none" : ""; toggle.textContent = showOld ? "Zum neuen Training" : "Alte Ansicht / Backup / Settings"; if (!showOld) draw(); };
+  toggle.onclick = () => { showOld = !showOld; clearInterval(timer); timer = null; view(); if (showOld) render(); };
+  el("style", document.head, ".t27-hide{display:none!important}");
+  view();
+})();
+</script>
 </body>
 </html>
