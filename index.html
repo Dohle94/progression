@@ -455,9 +455,10 @@ function omsSave() { try { localStorage.setItem(OMS_CUSTOM_KEY, JSON.stringify(o
 omsApply();
 const OMS_HIDE = new Set(["GKA", "GKA_H1", "GKA_H2", "GKB", "GKC", "GKB_H1", "GKB_H2", "GKM", "PUSHM", "PULLM", "HPULL", "HPUSH", "OPA", "OPB", "OPC", "MTA", "MTB", "SPM", "SP1", "SP2"]);
 const GKM_KEY = "progression-gkm-v2";
-const MOD_ORDER = { GKM: ["push", "pull", "legs"], PUSHM: ["push", "acc"], PULLM: ["pull", "acc"], LEGSM: ["legs", "core"] };
+const MOD_ORDER = { GKM: ["push", "pull", "legs"], PUSHM: ["push", "acc"], PULLM: ["pull", "acc"], LEGSM: ["legs", "core"], FREEM: ["free"] };
 const MOD_COUNT = { GKM: { push: 3, pull: 3, legs: 2 }, PUSHM: { push: 3, acc: 2 }, PULLM: { pull: 3, acc: 2 }, LEGSM: { legs: 2, core: 2 } };
 const MOD_DEFAULT = {
+  FREEM: { free: ["Pull-up", "Dips", "Row / FL Pull-up", "Pike / Handstand Push-up Progression", "Hip Hinge / RDL Progression", "Lying Leg Raises", "", "", ""] },
   GKM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], legs: ["Pistol Squat", "Deadlift"] },
   PUSHM: { push: ["Dips", "Pike / Handstand Push-up Progression", "Knee Push-up Progression"], acc: ["Lateral Raises", "Bench Dips"] },
   PULLM: { pull: ["Pull-up", "Row / FL Pull-up", "Chin-up"], acc: ["Face Pulls", "Biceps Curls"] },
@@ -536,8 +537,8 @@ const slotsOf = day => slotsFor(day.tf, day.focus);
 const exercisesOfFocus = tf => [...new Set(Object.values(FOCUS_PATTERNS[tf]).flat().map(([n]) => n))].map(n => EX[n]);
 
 const F_NONE = "none";
-const FOCUS_LABEL = { LEGSM: "Legs modular", none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A (old)", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B (old)", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", GA: "GK A", GB: "GK B", GHA: "GKH A", GHB: "GKH B", PUSHM: "Push (modular)", PULLM: "Pull (modular)", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
-const FOCUS_SHORT = { LEGSM: "Legs", none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", GA: "A", GB: "B", GHA: "HA", GHB: "HB", PUSHM: "PuM", PULLM: "PlM", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
+const FOCUS_LABEL = { FREEM: "Free sets (9 slots)", LEGSM: "Legs modular", none: "Free day", Push: "Push", Pull: "Pull", Full: "Full Body", Upper: "Upper Body", Lower: "Lower Body", EMOM: "EMOM", GKA: "GK A (old)", GKA_H1: "GK A + H1", GKA_H2: "GK A + H2", GKB: "GK B (old)", GKC: "GK C", GKB_H1: "GK B + H1", GKB_H2: "GK B + H2", HPULL: "Heavy Pull", HPUSH: "Heavy Push", H1: "H1 · Face Pulls + Lateral Raises", H2: "H2 · Biceps + Triceps", OPA: "Operator A", OPB: "Operator B", OPC: "Operator C", GKM: "GK modular", GA: "GK A", GB: "GK B", GHA: "GKH A", GHB: "GKH B", PUSHM: "Push (modular)", PULLM: "Pull (modular)", MTA: "Mass A", MTB: "Mass B", SPM: "Spec MS", SP1: "Spec H1", SP2: "Spec H2" };
+const FOCUS_SHORT = { FREEM: "Free", LEGSM: "Legs", none: "", Push: "Push", Pull: "Pull", Full: "FB", Upper: "Up", Lower: "Low", EMOM: "EM", GKA: "A", GKA_H1: "A+1", GKA_H2: "A+2", GKB: "B", GKC: "C", GKB_H1: "B+1", GKB_H2: "B+2", HPULL: "H-Pl", HPUSH: "H-Ps", H1: "H1", H2: "H2", OPA: "OA", OPB: "OB", OPC: "OC", GKM: "GK", GA: "A", GB: "B", GHA: "HA", GHB: "HB", PUSHM: "PuM", PULLM: "PlM", MTA: "MA", MTB: "MB", SPM: "SM", SP1: "S1", SP2: "S2" };
 const A_NONE = "none", A_TODAY = "today", A_NEXT = "tomorrow";
 
 const ST_UP = "Level up";
@@ -1050,7 +1051,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM"];
+  const MODES = [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -1108,8 +1109,8 @@ function render() {
     const GRP = { push: "Push", pull: "Pull", legs: "Legs", core: "Core", acc: f === "PULLM" ? "Pull" : "Push" };
     MOD_ORDER[f].forEach(key => sl[key].forEach((cur, i) => {
       const used = MOD_ORDER[f].flatMap(k => sl[k]);
-      const opts = [["", "–"], ...EXERCISES.filter(e => e.group === GRP[key] && (e.name === cur || !used.includes(e.name))).map(e => [e.name, e.name])];
-      gk.append(emH("div", { class: "row" }, emH("label", {}, key === "acc" ? `Accessory ${i + 1}` : `${GRP[key]} ${i + 1}`), emSel(opts, cur, v => { sl[key][i] = v; modSave(); render(); }, `${GRP[key]} ${i + 1}`)));
+      const opts = [["", "–"], ...EXERCISES.filter(e => (key === "free" || e.group === GRP[key]) && (e.name === cur || !used.includes(e.name))).map(e => [e.name, e.name])];
+      gk.append(emH("div", { class: "row" }, emH("label", {}, key === "free" ? `Exercise ${i + 1}` : key === "acc" ? `Accessory ${i + 1}` : `${GRP[key]} ${i + 1}`), emSel(opts, cur, v => { sl[key][i] = v; modSave(); render(); }, `${GRP[key]} ${i + 1}`)));
     }));
     panel.append(gk);
   }
@@ -1771,6 +1772,7 @@ const EM_LADDER = {
   "Pull-ups": "Pull-up", "Split Squats": "Split Squat / Lunge Progression", "Rows": "Row / FL Pull-up", "Goblet Squat": "Squat Progression", "RDL": "Hip Hinge / RDL Progression",
   "Ab Wheel": "Core Pull (Ab Wheel)", "Lying Leg Raises": "Lying Leg Raises"
 };
+EXERCISES.forEach(e => { if (!Object.values(EM_LADDER).includes(e.name)) EM_LADDER[e.name] = e.name; });
 DEFAULT_LADDERS["Lying Leg Raises"] = [
   "Lying Knee Raises", "Lying Knee Raises, 1 s Pause at Top", "Lying Leg Raises, Knees Bent",
   "Lying Leg Raises, Straight Legs", "Lying Leg Raises, Straight Legs, 1 s Pause at Top",
@@ -1779,6 +1781,10 @@ DEFAULT_LADDERS["Lying Leg Raises"] = [
 ];
 // default plans per EMOM type (same names as the muscle groups). Each option: [exercise, planned minutes]. Editable in Settings.
 const EM_PLANS = {
+  "OK A": [{ blocks: [["Pull-ups", 10], ["Dips", 10]] }],
+  "OK B": [{ blocks: [["Rows", 10], ["Push-ups", 10]] }],
+  "OK C": [{ blocks: [["Pull-ups", 10], ["Pike Push-ups", 10]] }],
+  "UK + Core": [{ blocks: [["RDL", 10], ["Lying Leg Raises", 10]] }, { blocks: [["Split Squats", 10], ["Ab Wheel", 10]] }],
   Push: [{ blocks: [["Dips", 10], ["Push-ups", 10]] }, { blocks: [["Pike Push-ups", 20]] }],
   Pull: [{ blocks: [["Pull-ups", 20]] }, { blocks: [["Rows", 20]] }],
   Legs: [{ blocks: [["Split Squats", 10], ["Ab Wheel", 10]] }, { blocks: [["RDL", 10], ["Lying Leg Raises", 10]] }],
@@ -1895,25 +1901,27 @@ function emNextOpt(type) {
   }
   return 0;
 }
-const emDefaultType = k => ({ Mon: "Pull", Tue: "Legs", Wed: "Pull", Thu: "Push", Fri: "Legs", Sat: "Push", Sun: "Pull" })[weekdayOf(k)];
+const emDefaultType = k => ({ Mon: "OK A", Tue: "UK + Core", Wed: "OK A", Thu: "OK B", Fri: "UK + Core", Sat: "OK C", Sun: "OK A" })[weekdayOf(k)];
 
 // ---- the day panel for the focus "EMOM"
 function emDayPanel(panel, data) {
-  const jj = data.activity !== A_NONE, types = jj ? ["Pull", "Push", "Legs"] : EM_TYPES;
+  const jj = false, types = EM_TYPES; // exercises are chosen freely
   const okPlan = pl => !jj || ["Pull-ups", "Rows", "Pike Push-ups", "RDL"].includes(pl.blocks[0][0]);
   const pickOpt = t => { const ps = emPlans(t); let i = emNextOpt(t); if (!okPlan(ps[i])) i = Math.max(0, ps.findIndex(okPlan)); return i; };
-  if (data.activity !== A_NONE) {
-    panel.append(emH("p", { class: "note" }, `${state.activity.name} today or tomorrow: only pull, Pike Push-ups and RDL EMOMs are offered.`));
-  }
   const day = state.days[viewDate];
   if (types.length) {
-    if (!emSetup || emSetupDate !== viewDate || !types.includes(emSetup.type)) { const t0 = types.includes(emDefaultType(viewDate)) ? emDefaultType(viewDate) : types[0]; emSetup = emBuild(t0, pickOpt(t0)); emSetupDate = viewDate; }
+    if (!emSetup || emSetupDate !== viewDate || emSetup.type !== "Free") {
+      const p = emS().pair || { moves: ["Pull-ups", "Dips"], minutes: 10 };
+      emSetup = { type: "Free", opt: 0, blocks: p.moves.map(move => ({ move, minutes: p.minutes })) };
+      emRefresh(0); emRefresh(1); emSetupDate = viewDate;
+    }
+    const keepPair = () => { emS().pair = { moves: emSetup.blocks.map(b => b.move), minutes: emSetup.blocks[0].minutes }; save(); };
     const card = emH("section", { class: "card" });
     card.append(emH("h2", {}, "Log an EMOM workout"));
-    card.append(emH("div", { class: "row" },
-      emSel(types.map(t => [t, t]), emSetup.type, v => { emSetup = emBuild(v, pickOpt(v)); render(); }, "EMOM type"),
-      emSel(emPlans(emSetup.type).map((p, i) => [i, emPlanLabel(p)]).filter(([i]) => okPlan(emPlans(emSetup.type)[i])), emSetup.opt, v => { emSetup = emBuild(emSetup.type, Number(v)); render(); }, "EMOM plan")));
+    const pair = () => emSetup.blocks;
+    card.append(emH("div", { class: "row" }, emH("label", {}, "Duration"), emSel([20, 24, 30].map(m => [m, `${m} min`]), pair()[0].minutes * 2, v => { pair().forEach((b, i) => { b.minutes = Number(v) / 2; emRefresh(i); }); keepPair(); render(); }, "Duration")));
     emSetup.blocks.forEach((b, bi) => {
+      card.append(emH("div", { class: "row" }, emH("label", {}, bi ? "Even minutes" : "Odd minutes"), emSel(Object.keys(EM_LADDER).map(m => [m, m]), b.move, v => { b.move = v; emRefresh(bi); keepPair(); render(); }, "Exercise")));
       const lvl = emLevel(b.move), lad = emLadder(b.move), last = emHistory(b.move).pop(), sg = emSug(b.move, b.minutes);
       const bc = emH("div", { style: "border-top:1px solid var(--line);padding-top:10px;margin-top:10px" });
       bc.append(emH("h2", {}, b.move, emH("span", { class: "variant" }, `${b.minutes} min planned`)));
@@ -1943,7 +1951,7 @@ function emDayPanel(panel, data) {
       const blocks = emSetup.blocks.filter(b => b.done > 0).map(b => ({ move: b.move, level: emLevel(b.move), reps: b.reps, minutes: b.minutes, done: b.done, target: b.target, reps2: b.reps2 || 0, done2: b.reps2 ? (b.done2 || 0) : 0, reps3: b.reps3 || 0, done3: b.reps3 ? (b.done3 || 0) : 0 }));
       if (!blocks.length) return;
       const d = ensureDay(viewDate);
-      (d.emom ||= []).push({ type: emSetup.type, plan: emPlanLabel(emPlans(emSetup.type)[emSetup.opt]), ts: Date.now(), blocks });
+      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks });
       blocks.forEach(b => { emS().start[b.move] ??= b.level; });
       save(); emSetup = null; render();
     } }, "Save workout"));
@@ -2113,90 +2121,6 @@ if ($("emSel")) $("emSel").onchange = () => { emProgressMove = $("emSel").value;
 navigator.storage?.persist?.();   // asks the browser not to evict the data automatically
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-</script>
-<script>
-(() => {
-  const TYPES = ["OK A", "OK B", "OK C", "UK + Core", "GK", "Push", "Pull"];
-  const P = "Pull-up", D = "Dips", R = "Row / FL Pull-up", K = "Pike / Handstand Push-up Progression", H = "Hip Hinge / RDL Progression",
-    S = "Split Squat / Lunge Progression", L = "Lying Leg Raises", W = "Core Pull (Ab Wheel)", U = "Knee Push-up Progression",
-    C = "Chin-up", F = "Face Pulls", B = "Biceps Curls", A = "Lateral Raises", T = "Bench Dips";
-  const DEF = { "OK A": [P, D, R, K, A, B], "OK B": [C, U, R, K, F, T], "OK C": [P, D, C, U, A, F], "UK + Core": [H, L, S, W],
-    GK: [P, D, H, R, K, S, L], Push: [D, K, U, S, A, T], Pull: [P, R, C, H, F, B] };
-  const main = document.querySelector("main"), box = document.createElement("div"), toggle = document.createElement("button");
-  let showOld = false, timer = null;
-  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const typeFor = d => ["OK A", "OK A", "UK + Core", "OK A", "OK B", "UK + Core", "OK C"][new Date(d + "T12:00").getDay()];
-  let date = today(), type = typeFor(date), mode = "EMOM";
-  const db = () => state.t27 || (state.t27 = { log: {}, tpl: {} });
-  const el = (tag, parent, text, props) => { const e = document.createElement(tag); if (text != null) e.textContent = text; Object.assign(e, props || {}); parent.append(e); return e; };
-  const select = (parent, opts, val, on) => { const s = el("select", parent); opts.forEach(o => s.add(new Option(o || "–", o))); s.value = val; s.onchange = () => on(s.value); return s; };
-  const total = x => x.r.reduce((a, v) => a + (+v || 0), 0) * (x.rounds || 1);
-  const text = (e, x) => e.m === "EMOM" ? `${x.r[0] || 0} × ${x.rounds} Runden` : x.r.filter(Boolean).join(", ");
-  const history = (n, m) => Object.values(db().log).filter(e => e.m === m).flatMap(e => e.ex.filter(x => x.n === n && total(x) > 0).map(x => ({ e, x }))).sort((a, b) => a.e.d.localeCompare(b.e.d));
-  function graph(parent, h) {
-    if (h.length < 2) return;
-    const v = h.slice(-12).map(o => total(o.x)), max = Math.max(...v);
-    const pts = v.map((y, i) => `${5 + i * 290 / (v.length - 1)},${55 - y / max * 48}`).join(" ");
-    el("div", parent).innerHTML = `<svg viewBox="0 0 300 60" width="100%"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2"/></svg><small>Gesamt je Einheit: ${v[0]} → ${v[v.length - 1]} (max. ${max})</small>`;
-  }
-  function beep() { try { const c = beep.c, o = c.createOscillator(); o.connect(c.destination); o.start(); o.stop(c.currentTime + .25); } catch (e) { /* no sound */ } }
-  function draw() {
-    clearInterval(timer);
-    box.textContent = "";
-    el("h2", box, "Training");
-    el("input", box, null, { type: "date", value: date }).onchange = e => { date = e.target.value || today(); type = typeFor(date); draw(); };
-    select(box, TYPES, type, v => { type = v; draw(); });
-    select(box, ["EMOM", "Sätze"], mode, v => { mode = v; draw(); });
-    const emom = mode === "EMOM", key = `${date}|${type}|${mode}`, tk = `${type}|${mode}`, old = db().log[key];
-    const count = emom ? 2 : 9;
-    const tpl = db().tpl[tk] || { n: Array.from({ length: count }, (_, i) => DEF[type][i] || ""), sets: Array(count).fill(3), min: 20 };
-    const names = old ? old.ex.map(x => x.n) : tpl.n.slice();
-    const min = old?.min || tpl.min;
-    const entry = old || { d: date, t: type, m: mode, min, ex: names.map((n, i) => ({ n, r: [], kg: "", rounds: emom ? min / 2 : 0, sets: tpl.sets[i] })) };
-    const keep = () => { db().tpl[tk] = { n: entry.ex.map(x => x.n), sets: entry.ex.map(x => x.sets), min: entry.min }; save(); };
-    const log = () => { db().log[key] = entry; keep(); };
-    const change = () => { if (db().log[key]) log(); else keep(); draw(); };
-    if (emom) select(box, ["20", "24", "30"], String(entry.min), v => { entry.min = +v; entry.ex.forEach(x => x.rounds = v / 2); change(); });
-    entry.ex.forEach((x, i) => {
-      const card = el("section", box);
-      el("strong", card, emom ? (i ? "Gerade Minuten" : "Ungerade Minuten") : `Übung ${i + 1}`);
-      select(card, ["", ...EXERCISES.map(e => e.name)], x.n, v => { x.n = v; x.r = []; x.kg = ""; change(); });
-      if (!x.n) return;
-      if (!emom) select(card, ["1", "2", "3", "4", "5", "6"], String(x.sets), v => { x.sets = +v; x.r.length = Math.min(x.r.length, +v); change(); }).title = "Sätze";
-      const h = history(x.n, mode).filter(o => o.e.d < date), last = h[h.length - 1];
-      el("div", card, last ? `Zuletzt (${last.e.d}): ${text(last.e, last.x)}${last.x.kg ? " · " + last.x.kg : ""}` : "Noch kein Eintrag seit dem Update");
-      el("input", card, null, { placeholder: "Stufe / Gewicht", value: x.kg || last?.x.kg || "" }).onchange = e => { x.kg = e.target.value; if (db().log[key]) log(); };
-      const unit = EX[x.n].unit;
-      for (let s = 0; s < (emom ? 1 : x.sets); s++)
-        el("input", card, null, { type: "number", inputMode: "numeric", placeholder: emom ? `${unit} je Runde` : `Satz ${s + 1} (${unit})`, value: x.r[s] || "" })
-          .oninput = e => { x.r[s] = e.target.value; if (!x.kg) x.kg = last?.x.kg || ""; log(); };
-      if (emom) { el("small", card, "Geschaffte Runden "); el("input", card, null, { type: "number", value: x.rounds }).onchange = e => { x.rounds = +e.target.value; if (db().log[key]) log(); }; }
-      graph(card, history(x.n, mode));
-    });
-    if (emom) {
-      const out = el("h3", box, "");
-      el("button", box, "Timer starten / stoppen").onclick = () => {
-        if (timer) { clearInterval(timer); timer = null; out.textContent = ""; return; }
-        beep.c = beep.c || new (window.AudioContext || window.webkitAudioContext)(); beep.c.resume();
-        navigator.wakeLock?.request("screen").catch(() => {});
-        const t0 = Date.now(); let prev = -1;
-        const tick = () => {
-          const sec = Math.floor((Date.now() - t0) / 1000), m = Math.floor(sec / 60);
-          if (m >= entry.min) { clearInterval(timer); timer = null; out.textContent = "Fertig!"; beep(); return; }
-          if (m !== prev) { prev = m; beep(); }
-          out.textContent = `Minute ${m + 1}/${entry.min} · ${60 - sec % 60} s · ${entry.ex[m % 2].n}`;
-        };
-        tick(); timer = setInterval(tick, 250);
-      };
-    }
-  }
-  const rest = [...main.children];
-  main.prepend(toggle, box);
-  const view = () => { rest.forEach(e => e.classList.toggle("t27-hide", !showOld)); box.style.display = showOld ? "none" : ""; toggle.textContent = showOld ? "Zum neuen Training" : "Alte Ansicht / Backup / Settings"; if (!showOld) draw(); };
-  toggle.onclick = () => { showOld = !showOld; clearInterval(timer); timer = null; view(); if (showOld) render(); };
-  el("style", document.head, ".t27-hide{display:none!important}");
-  view();
-})();
 </script>
 </body>
 </html>
