@@ -1057,7 +1057,6 @@ function render() {
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
   fsel.value = data.focus;
   fsel.onchange = () => { const d = ensureDay(viewDate); d.focus = fsel.value; d.tf = state.focus; save(); render(); };
-  panel.append(fsel);
 
   // activity: none / today / tomorrow
   const asel = document.createElement("select");
@@ -1115,7 +1114,7 @@ function render() {
     panel.append(gk);
   }
 
-  if (data.focus === "EMOM") { emDayPanel(panel, data); return; }
+  if (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean))) { emDayPanel(panel, data); return; }
 
   const all = slotsOf(data);
   const shown = all.filter(x => !isSkipped(x.ex, data));
@@ -1910,8 +1909,8 @@ function emDayPanel(panel, data) {
   const pickOpt = t => { const ps = emPlans(t); let i = emNextOpt(t); if (!okPlan(ps[i])) i = Math.max(0, ps.findIndex(okPlan)); return i; };
   const day = state.days[viewDate];
   if (types.length) {
-    const CATS = { "Push": ["Dips", "Pike Push-ups"], "Pull": ["Pull-ups", "Rows"], "OK": ["Pull-ups", "Dips"], "UK + Core": ["RDL", "Lying Leg Raises"] };
-    const E = emS(), cat = CATS[E.cat] ? E.cat : "OK", single = !!E.single, pk = `${cat}|${single ? 1 : 2}`;
+    const CATS = { "Free": ["Pull-ups", "Dips"] };
+    const E = emS(), cat = "Free", single = !!E.single, pk = `${cat}|${single ? 1 : 2}`;
     E.pairs ||= {};
     if (!emSetup || emSetupDate !== viewDate || emSetup.type !== cat || emSetup.single !== single) {
       const p = E.pairs[pk] || { moves: CATS[cat].slice(0, single ? 1 : 2), minutes: 10 };
@@ -1924,7 +1923,6 @@ function emDayPanel(panel, data) {
     card.append(emH("h2", {}, "Log an EMOM workout"));
     const pair = () => emSetup.blocks;
     const redo = () => { emSetup = null; save(); render(); };
-    card.append(emH("div", { class: "row" }, emH("label", {}, "Day"), emSel(Object.keys(CATS).map(c => [c, c]), cat, v => { E.cat = v; redo(); }, "Day type")));
     card.append(emH("div", { class: "row" }, emH("label", {}, "Strength block"), emSel([[0, "Off"], [1, "On"]], E.kraftOn ? 1 : 0, v => { E.kraftOn = v == 1; redo(); }, "Strength block")));
     if (E.kraftOn) {
       card.append(emH("p", { class: "why" }, "Supersets 1+2 and 3+4, 90 s rest after each exercise. Keep 1-3 reps in reserve."));
@@ -1971,7 +1969,7 @@ function emDayPanel(panel, data) {
       const strength = E.kraftOn ? emSetup.strength.filter(t => t.reps.trim()) : [];
       if (!blocks.length && !strength.length) return;
       const d = ensureDay(viewDate);
-      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks, strength });
+      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks, strength }); ensureDay(viewDate).focus = "EMOM";
       blocks.forEach(b => { emS().start[b.move] ??= b.level; });
       save(); emSetup = null; render();
     } }, "Save workout"));
