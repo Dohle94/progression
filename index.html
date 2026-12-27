@@ -1929,10 +1929,20 @@ function emDayPanel(panel, data) {
       const done = Object.keys(state.days).sort().filter(k => k < viewDate).flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k }))));
       emSetup.strength.forEach((t, i) => {
         const last = done.filter(h => h.move === t.move).pop();
-        card.append(emH("div", { class: "row" }, emH("label", {}, `Strength ${i + 1}`), emSel(EXERCISES.map(x => [x.name, x.name]), t.move, v => { t.move = v; E.kraftMoves = emSetup.strength.map(y => y.move); save(); render(); }, `Strength ${i + 1}`), emSel([3, 4, 5].map(n => [n, `${n} sets`]), t.sets, v => { t.sets = Number(v); }, "Sets")));
-        if (last) card.append(emH("p", { class: "last" }, `Last time (${shortDate(last.k)}): ${last.sets} sets: ${last.reps} ${last.kg}`));
+        card.append(emH("div", { class: "row" }, emH("label", {}, `Strength ${i + 1}`), emSel(EXERCISES.map(x => [x.name, x.name]), t.move, v => { t.move = v; E.kraftMoves = emSetup.strength.map(y => y.move); save(); render(); }, `Strength ${i + 1}`), emSel([3, 4, 5].map(n => [n, `${n} sets`]), t.sets, v => { t.sets = Number(v); render(); }, "Sets")));
+        const ladder = ladderOf(EX[t.move]);
+        if (t.lvlFor !== t.move) { t.level = Math.min(last?.level || 1, ladder.length); t.lvlFor = t.move; t.reps = ""; t.kg = ""; }
+        card.append(emH("div", { class: "row" }, emH("label", {}, "Level"), emSel(ladder.map((n, j) => [j + 1, `${j + 1}. ${n}`]), t.level, v => { t.level = Number(v); }, "Level")));
+        if (last) card.append(emH("p", { class: "last" }, `Last time (${shortDate(last.k)}): level ${last.level || "?"}, ${last.sets} sets: ${last.reps} ${last.kg}`));
         const field = (key, ph) => { const f = emH("input", { placeholder: ph }); f.value = t[key]; f.oninput = () => { t[key] = f.value; }; return f; };
-        card.append(emH("div", { class: "row" }, field("reps", "Reps, e.g. 5,5,4"), field("kg", "Level / kg")));
+        const vals = t.reps.split(",").map(x => x.trim()), row = emH("div", { class: "row" });
+        for (let n = 0; n < t.sets; n++) {
+          const f = emH("input", { type: "number", min: 0, inputMode: "numeric", placeholder: `Set ${n + 1}`, "aria-label": `Set ${n + 1}`, style: "min-width:0;width:4.5em" });
+          f.value = vals[n] || "";
+          f.oninput = () => { vals[n] = f.value; t.reps = Array.from({ length: t.sets }, (_, j) => vals[j] || "0").join(", "); if (!vals.slice(0, t.sets).some(Boolean)) t.reps = ""; };
+          row.append(f);
+        }
+        card.append(row, emH("div", { class: "row" }, field("kg", "Added weight (kg)")));
       });
     }
     card.append(emH("div", { class: "row" }, emH("label", {}, "EMOM"), emSel([[0, "Superset"], [1, "One exercise"]], single ? 1 : 0, v => { E.single = v == 1; redo(); }, "EMOM mode")));
@@ -2029,9 +2039,29 @@ function emDrawChart(host, series, move) {
   host.append(svg, emH("p", { class: "note" }, "Height: level first, then reps per minute, then minutes. Labels show reps per minute × minutes."));
 }
 
+let strengthMove = null;
+function strengthProgress() {
+  let box = $("stBox");
+  if (!box) { box = emH("div", { id: "stBox" }); $("emStats").after(box); }
+  box.textContent = "";
+  box.append(emH("h3", {}, "Strength block"));
+  const all = Object.keys(state.days).sort().flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k, total: (t.reps.match(/\d+/g) || []).reduce((a, n) => a + Number(n), 0) }))));
+  if (!all.length) { box.append(emH("p", { class: "note" }, "No strength sets logged yet.")); return; }
+  const moves = [...new Set(all.map(t => t.move))];
+  if (!moves.includes(strengthMove)) strengthMove = moves[0];
+  box.append(emSel(moves.map(m => [m, m]), strengthMove, v => { strengthMove = v; strengthProgress(); }, "Strength exercise"));
+  const hist = all.filter(t => t.move === strengthMove), v = hist.slice(-16), max = Math.max(1, ...v.map(t => t.total));
+  const pts = v.map((t, i) => [v.length > 1 ? 10 + i * 340 / (v.length - 1) : 180, 120 - t.total / max * 100]);
+  const chart = emH("div", {});
+  chart.innerHTML = `<svg viewBox="0 0 360 130" role="img" aria-label="Total reps per session" width="100%"><polyline points="${pts.join(" ")}" fill="none" style="stroke: var(--accent); stroke-width: 2.5"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" style="fill: var(--accent)"/><text x="${x}" y="${y - 7}" text-anchor="middle" style="fill: var(--muted); font-size: 9px">${v[i].total}</text>`).join("")}</svg>`;
+  box.append(chart, emH("p", { class: "note" }, "Height: total reps per session."));
+  hist.slice(-8).reverse().forEach(t => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(t.k)} · level ${t.level || "?"} · ${t.sets} sets: ${t.reps} ${t.kg}`)));
+}
+
 let emProgressMove = null;
 function emProgress() {
   const s = $("emSel"); if (!s) return;
+  strengthProgress();
   s.innerHTML = "";
   Object.keys(EM_LADDER).forEach(m => s.append(emH("option", { value: m }, m)));
   emProgressMove ||= Object.keys(EM_LADDER).find(m => emHistory(m).length) || Object.keys(EM_LADDER)[0];
