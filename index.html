@@ -1814,7 +1814,7 @@ const emSetLevel = (move, n) => { emS().levels[move] = Math.min(Math.max(n, 1), 
 function emHistory(move) {
   const out = [];
   for (const k of Object.keys(state.days).sort()) {
-    (state.days[k].emom || []).forEach((s, si) => s.blocks.forEach(b => { if (b.move === move) out.push({ ...b, k, type: s.type, si }); }));
+    (state.days[k].emom || []).forEach((s, si) => s.blocks.forEach(b => { if (b.move === move) out.push({ ...b, k, type: s.type, si, fat: !!s.strength?.length }); }));
   }
   return out;
 }
@@ -1822,7 +1822,7 @@ function emHistory(move) {
 // Next target: same reps per minute and one more minute than last time. All planned minutes done: one more rep per
 // minute with about the same total reps. At 10 reps: a harder variation.
 function emSug(move, planned) {
-  const last = emHistory(move).pop(), lvl = emLevel(move);
+  const last = emHistory(move).filter(b => b.fat === !!emS().kraftOn).pop(), lvl = emLevel(move);
   if (!last) return { reps: 5, minutes: planned, why: "First EMOM with this exercise: pick reps per minute you can repeat and log the minutes you manage." };
   const half = Math.max(1, Math.ceil(planned / 2));
   if (last.level !== lvl) return { reps: 5, minutes: half, why: lvl > last.level ? "New level: start at 5 reps per minute and build the minutes up again." : "Easier level: rebuild from 5 reps per minute." };
@@ -1910,19 +1910,38 @@ function emDayPanel(panel, data) {
   const pickOpt = t => { const ps = emPlans(t); let i = emNextOpt(t); if (!okPlan(ps[i])) i = Math.max(0, ps.findIndex(okPlan)); return i; };
   const day = state.days[viewDate];
   if (types.length) {
-    if (!emSetup || emSetupDate !== viewDate || emSetup.type !== "Free") {
-      const p = emS().pair || { moves: ["Pull-ups", "Dips"], minutes: 10 };
-      emSetup = { type: "Free", opt: 0, blocks: p.moves.map(move => ({ move, minutes: p.minutes })) };
-      emRefresh(0); emRefresh(1); emSetupDate = viewDate;
+    const CATS = { "Push": ["Dips", "Pike Push-ups"], "Pull": ["Pull-ups", "Rows"], "OK": ["Pull-ups", "Dips"], "UK + Core": ["RDL", "Lying Leg Raises"] };
+    const E = emS(), cat = CATS[E.cat] ? E.cat : "OK", single = !!E.single, pk = `${cat}|${single ? 1 : 2}`;
+    E.pairs ||= {};
+    if (!emSetup || emSetupDate !== viewDate || emSetup.type !== cat || emSetup.single !== single) {
+      const p = E.pairs[pk] || { moves: CATS[cat].slice(0, single ? 1 : 2), minutes: 10 };
+      const km = E.kraftMoves || ["Pull-up", "Pike / Handstand Push-up Progression", "Row / FL Pull-up", "Dips"];
+      emSetup = { type: cat, single, opt: 0, blocks: p.moves.map(move => ({ move, minutes: p.minutes })), strength: km.map(move => ({ move, sets: 3, reps: "", kg: "" })) };
+      emSetup.blocks.forEach((_, i) => emRefresh(i)); emSetupDate = viewDate;
     }
-    const keepPair = () => { emS().pair = { moves: emSetup.blocks.map(b => b.move), minutes: emSetup.blocks[0].minutes }; save(); };
+    const keepPair = () => { E.pairs[pk] = { moves: emSetup.blocks.map(b => b.move), minutes: emSetup.blocks[0].minutes }; save(); };
     const card = emH("section", { class: "card" });
     card.append(emH("h2", {}, "Log an EMOM workout"));
     const pair = () => emSetup.blocks;
-    card.append(emH("div", { class: "row" }, emH("label", {}, "Duration"), emSel([20, 24, 30].map(m => [m, `${m} min`]), pair()[0].minutes * 2, v => { pair().forEach((b, i) => { b.minutes = Number(v) / 2; emRefresh(i); }); keepPair(); render(); }, "Duration")));
+    const redo = () => { emSetup = null; save(); render(); };
+    card.append(emH("div", { class: "row" }, emH("label", {}, "Day"), emSel(Object.keys(CATS).map(c => [c, c]), cat, v => { E.cat = v; redo(); }, "Day type")));
+    card.append(emH("div", { class: "row" }, emH("label", {}, "Strength block"), emSel([[0, "Off"], [1, "On"]], E.kraftOn ? 1 : 0, v => { E.kraftOn = v == 1; redo(); }, "Strength block")));
+    if (E.kraftOn) {
+      card.append(emH("p", { class: "why" }, "Supersets 1+2 and 3+4, 90 s rest after each exercise. Keep 1-3 reps in reserve."));
+      const done = Object.keys(state.days).sort().filter(k => k < viewDate).flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k }))));
+      emSetup.strength.forEach((t, i) => {
+        const last = done.filter(h => h.move === t.move).pop();
+        card.append(emH("div", { class: "row" }, emH("label", {}, `Strength ${i + 1}`), emSel(EXERCISES.map(x => [x.name, x.name]), t.move, v => { t.move = v; E.kraftMoves = emSetup.strength.map(y => y.move); save(); render(); }, `Strength ${i + 1}`), emSel([3, 4, 5].map(n => [n, `${n} sets`]), t.sets, v => { t.sets = Number(v); }, "Sets")));
+        if (last) card.append(emH("p", { class: "last" }, `Last time (${shortDate(last.k)}): ${last.sets} sets: ${last.reps} ${last.kg}`));
+        const field = (key, ph) => { const f = emH("input", { placeholder: ph }); f.value = t[key]; f.oninput = () => { t[key] = f.value; }; return f; };
+        card.append(emH("div", { class: "row" }, field("reps", "Reps, e.g. 5,5,4"), field("kg", "Level / kg")));
+      });
+    }
+    card.append(emH("div", { class: "row" }, emH("label", {}, "EMOM"), emSel([[0, "Superset"], [1, "One exercise"]], single ? 1 : 0, v => { E.single = v == 1; redo(); }, "EMOM mode")));
+    card.append(emH("div", { class: "row" }, emH("label", {}, "Duration"), emSel((single ? [10, 12, 15] : [20, 24, 30]).map(m => [m, `${m} min`]), emSetup.blocks[0].minutes * (single ? 1 : 2), v => { emSetup.blocks.forEach((b, i) => { b.minutes = Number(v) / (single ? 1 : 2); emRefresh(i); }); keepPair(); render(); }, "Duration")));
     emSetup.blocks.forEach((b, bi) => {
-      card.append(emH("div", { class: "row" }, emH("label", {}, bi ? "Even minutes" : "Odd minutes"), emSel(Object.keys(EM_LADDER).map(m => [m, m]), b.move, v => { b.move = v; emRefresh(bi); keepPair(); render(); }, "Exercise")));
-      const lvl = emLevel(b.move), lad = emLadder(b.move), last = emHistory(b.move).pop(), sg = emSug(b.move, b.minutes);
+      card.append(emH("div", { class: "row" }, emH("label", {}, single ? "Exercise" : bi ? "Even minutes" : "Odd minutes"), emSel(Object.keys(EM_LADDER).map(m => [m, m]), b.move, v => { b.move = v; emRefresh(bi); keepPair(); render(); }, "Exercise")));
+      const lvl = emLevel(b.move), lad = emLadder(b.move), last = emHistory(b.move).filter(h => h.fat === !!emS().kraftOn).pop(), sg = emSug(b.move, b.minutes);
       const bc = emH("div", { style: "border-top:1px solid var(--line);padding-top:10px;margin-top:10px" });
       bc.append(emH("h2", {}, b.move, emH("span", { class: "variant" }, `${b.minutes} min planned`)));
       bc.append(emH("p", { class: "variant" }, `Level ${lvl} of ${lad.length}: ${lad[lvl - 1]}`));
@@ -1949,9 +1968,10 @@ function emDayPanel(panel, data) {
     });
     card.append(emH("button", { class: "primary", style: "margin-top:12px;width:100%", onclick: () => {
       const blocks = emSetup.blocks.filter(b => b.done > 0).map(b => ({ move: b.move, level: emLevel(b.move), reps: b.reps, minutes: b.minutes, done: b.done, target: b.target, reps2: b.reps2 || 0, done2: b.reps2 ? (b.done2 || 0) : 0, reps3: b.reps3 || 0, done3: b.reps3 ? (b.done3 || 0) : 0 }));
-      if (!blocks.length) return;
+      const strength = E.kraftOn ? emSetup.strength.filter(t => t.reps.trim()) : [];
+      if (!blocks.length && !strength.length) return;
       const d = ensureDay(viewDate);
-      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks });
+      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks, strength });
       blocks.forEach(b => { emS().start[b.move] ??= b.level; });
       save(); emSetup = null; render();
     } }, "Save workout"));
