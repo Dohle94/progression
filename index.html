@@ -1145,7 +1145,7 @@ function render() {
     card.className = "card";
 
     const h = document.createElement("h2");
-    const t = document.createElement("span"); t.textContent = ex.name;
+    const t = document.createElement("span"); t.textContent = dn(ex.name);
     const u = document.createElement("span"); u.className = "variant";
     u.textContent = `${ss ? "Superset " + ss + " · " : ""}${setsOf(ex, data)} × ${minOf(ex)}–${maxOf(ex)} ${ex.unit}`;
     { const oms = omsLine(ex, data); if (oms) u.textContent = `${ss ? "Superset " + ss + " · " : ""}Target ${oms}`; }
@@ -1354,7 +1354,7 @@ function renderProgress() {
   renderBodyWeight();
   const sel = $("exSel");
   sel.innerHTML = "";
-  EXERCISES.forEach(ex => sel.add(new Option(ex.name, ex.name)));
+  EXERCISES.forEach(ex => sel.add(new Option(dn(ex.name), ex.name)));
   if (!progressEx) progressEx = (EXERCISES.find(e => timeline(e).some(t => t.logged)) || EXERCISES[0]).name;
   sel.value = progressEx;
 
@@ -1421,7 +1421,7 @@ function renderEmom() {
     const sel = document.createElement("select");
     sel.className = "mode";
     if (none) sel.add(new Option("None (single exercise)", ""));
-    EXERCISES.forEach(e => sel.add(new Option(`${e.group}: ${e.name}`, e.name)));
+    EXERCISES.forEach(e => sel.add(new Option(`${e.group}: ${dn(e.name)}`, e.name)));
     sel.value = value;
     return sel;
   };
@@ -1869,8 +1869,9 @@ function emH(tag, props = {}, ...kids) {
   kids.flat().forEach(c => e.append(typeof c === "object" && c !== null ? c : document.createTextNode(String(c))));
   return e;
 }
+const dn = n => String(n).replace("Knee Push-up Progression", "Push-ups");
 const emSel = (opts, value, onchange, label) => {
-  const s = emH("select", { "aria-label": label || "" }, opts.map(([v, l]) => emH("option", { value: v }, l)));
+  const s = emH("select", { "aria-label": label || "" }, opts.map(([v, l]) => emH("option", { value: v }, dn(l))));
   s.value = String(value); s.onchange = () => onchange(s.value);
   return s;
 };
@@ -1949,7 +1950,10 @@ function emDayPanel(panel, data) {
           }
           const num = (ph, val) => { const f = emH("input", { type: "number", inputMode: "decimal", placeholder: ph, "aria-label": ph, style: "min-width:0;width:7em" }); f.value = val ?? ""; return f; };
           const r = num("Max reps", rm?.reps), w = num("with + kg", rm?.kg);
-          r.onchange = w.onchange = () => { if (Number(r.value) > 0) E.rm[key] = { reps: Number(r.value), kg: Number(w.value) || 0 }; else delete E.rm[key]; save(); render(); };
+          r.onchange = w.onchange = () => { if (Number(r.value) > 0) E.rm[key] = { reps: Number(r.value), kg: Number(w.value) || 0 }; else delete E.rm[key];
+            E.rmLog = (E.rmLog || []).filter(h => !(h.key === key && h.k === viewDate));
+            if (E.rm[key]) E.rmLog.push({ key, k: viewDate, ...E.rm[key] });
+            save(); render(); };
           card.append(emH("div", { class: "row" }, emH("label", {}, "Rep max"), r, w));
         }
         if (last) card.append(emH("p", { class: "last" }, `Last time (${shortDate(last.k)}): level ${last.level || "?"}, ${last.sets} sets: ${last.reps} ${last.kg}`));
@@ -2063,18 +2067,24 @@ function strengthProgress() {
   let box = $("stBox");
   if (!box) { box = emH("div", { id: "stBox" }); $("emStats").after(box); }
   box.textContent = "";
-  box.append(emH("h3", {}, "Strength block"));
-  const all = Object.keys(state.days).sort().flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k, total: (t.reps.match(/\d+/g) || []).reduce((a, n) => a + Number(n), 0) }))));
-  if (!all.length) { box.append(emH("p", { class: "note" }, "No strength sets logged yet.")); return; }
-  const moves = [...new Set(all.map(t => t.move))];
-  if (!moves.includes(strengthMove)) strengthMove = moves[0];
-  box.append(emSel(moves.map(m => [m, m]), strengthMove, v => { strengthMove = v; strengthProgress(); }, "Strength exercise"));
-  const hist = all.filter(t => t.move === strengthMove), v = hist.slice(-16), max = Math.max(1, ...v.map(t => t.total));
-  const pts = v.map((t, i) => [v.length > 1 ? 10 + i * 340 / (v.length - 1) : 180, 120 - t.total / max * 100]);
+  box.append(emH("h3", {}, "Strength: rep max"));
+  const E = emS();
+  E.rmLog ||= [];
+  Object.entries(E.rm || {}).forEach(([key, v]) => { if (!E.rmLog.some(h => h.key === key)) E.rmLog.push({ key, k: viewDate, ...v }); });
+  if (!E.rmLog.length) { box.append(emH("p", { class: "note" }, "Noch kein Rep-Max getestet.")); return; }
+  const keys = [...new Set(E.rmLog.map(h => h.key))];
+  if (!keys.includes(strengthMove)) strengthMove = keys[0];
+  const name = k => { const [m, l] = k.split("|"); return `${dn(m)} · Level ${l}`; };
+  box.append(emSel(keys.map(k => [k, name(k)]), strengthMove, v => { strengthMove = v; strengthProgress(); }, "Rep max exercise"));
+  const v = E.rmLog.filter(h => h.key === strengthMove).sort((a, b) => a.k.localeCompare(b.k)).slice(-12);
+  const weighted = v.some(h => h.kg > 0) && E.bw > 0;
+  const val = h => weighted ? Math.round((E.bw + h.kg) * (1 + h.reps / 30)) : h.reps;
+  const max = Math.max(1, ...v.map(val));
+  const pts = v.map((h, i) => [v.length > 1 ? 15 + i * 330 / (v.length - 1) : 180, 120 - val(h) / max * 100]);
   const chart = emH("div", {});
-  chart.innerHTML = `<svg viewBox="0 0 360 130" role="img" aria-label="Total reps per session" width="100%"><polyline points="${pts.join(" ")}" fill="none" style="stroke: var(--accent); stroke-width: 2.5"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" style="fill: var(--accent)"/><text x="${x}" y="${y - 7}" text-anchor="middle" style="fill: var(--muted); font-size: 9px">${v[i].total}</text>`).join("")}</svg>`;
-  box.append(chart, emH("p", { class: "note" }, "Height: total reps per session."));
-  hist.slice(-8).reverse().forEach(t => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(t.k)} · level ${t.level || "?"} · ${t.sets} sets: ${t.reps} ${t.kg}`)));
+  chart.innerHTML = `<svg viewBox="0 0 360 130" role="img" aria-label="Rep max over time" width="100%"><polyline points="${pts.join(" ")}" fill="none" style="stroke: var(--accent); stroke-width: 2.5"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" style="fill: var(--accent)"/><text x="${x}" y="${y - 7}" text-anchor="middle" style="fill: var(--muted); font-size: 9px">${val(v[i])}</text>`).join("")}</svg>`;
+  box.append(chart, emH("p", { class: "note" }, weighted ? "Estimated 1RM incl. body weight (kg)." : "Max reps."));
+  v.slice().reverse().forEach(h => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(h.k)} · ${h.reps} reps${h.kg ? ` with +${h.kg} kg` : ""}`)));
 }
 
 let emProgressMove = null;
