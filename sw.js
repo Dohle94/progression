@@ -1,6 +1,6 @@
 // Minimal service worker: stores the app files in the cache so the app starts offline.
 // Increase the version number below whenever the files change, otherwise the old version stays cached.
-const CACHE = "progression-classic-v36";
+const CACHE = "progression-classic-v38";
 const FILES = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", e => {

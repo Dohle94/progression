@@ -1926,12 +1926,17 @@ function emDayPanel(panel, data) {
     const redo = () => { emSetup = null; save(); render(); };
     card.append(emH("div", { class: "row" }, emH("label", {}, "Strength block"), emSel([[0, "Off"], [1, "On"]], E.kraftOn ? 1 : 0, v => { E.kraftOn = v == 1; redo(); }, "Strength block")));
     if (E.kraftOn) {
-      card.append(emH("p", { class: "why" }, "Tactical Barbell Fighter Bangkok: 3-5 sets, rest about 2 min or more. 2 strength days per week."));
-      const tbw = E.tbWeek || 1;
-      card.append(emH("div", { class: "row" }, emH("label", {}, "TB week"), emSel([[1, "Week 1: 5 reps, 75 %"], [2, "Week 2: 5 reps, 80 %"], [3, "Week 3: 3 reps, 90 %"]], tbw, v => { E.tbWeek = Number(v); save(); render(); }, "TB week")));
-      const bwIn = emH("input", { type: "number", inputMode: "decimal", placeholder: "Body weight (kg)", "aria-label": "Body weight" });
-      bwIn.value = E.bw || ""; bwIn.onchange = () => { E.bw = Number(bwIn.value); save(); render(); };
-      card.append(emH("div", { class: "row" }, emH("label", {}, "Body weight"), bwIn));
+      // 3-week wave, starting the Monday after the last test day (a first test of one more exercise does not restart it)
+      const log = E.rmLog || [], tests = log.filter(h => h.k <= viewDate && log.some(o => o.key === h.key && o.k < h.k)).map(h => h.k);
+      const anchor = (tests.length ? tests : log.map(h => h.k).slice(0, 1)).sort().pop();
+      let week = 1;
+      if (anchor) {
+        const start = new Date(anchor + "T12:00");
+        start.setDate(start.getDate() + ((8 - start.getDay()) % 7 || 7));
+        const days = Math.round((new Date(viewDate + "T12:00") - start) / 864e5);
+        week = days < 0 ? 0 : Math.floor(days / 7) % 3 + 1;
+        card.append(emH("p", { class: "why" }, week ? `Week ${week}` : "Test week: week 1 starts on Monday."));
+      }
       const done = Object.keys(state.days).sort().filter(k => k < viewDate).flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k }))));
       emSetup.strength.forEach((t, i) => {
         const last = done.filter(h => h.move === t.move).pop();
@@ -1941,13 +1946,10 @@ function emDayPanel(panel, data) {
         card.append(emH("div", { class: "row" }, emH("label", {}, "Level"), emSel(ladder.map((n, j) => [j + 1, `${j + 1}. ${n}`]), t.level, v => { t.level = Number(v); render(); }, "Level")));
         if (EX[t.move].unit === "reps") {
           E.rm ||= {};
-          const key = `${t.move}|${t.level}`, rm = E.rm[key], pct = { 1: 0.75, 2: 0.8, 3: 0.9 }[E.tbWeek || 1], goal = (E.tbWeek || 1) === 3 ? 3 : 5;
+          const key = `${t.move}|${t.level}`, rm = E.rm[key], pct = { 0: 0.75, 1: 0.75, 2: 0.8, 3: 0.9 }[week], goal = week === 3 ? 3 : 5;
           if (!rm) card.append(emH("p", { class: "why" }, "Bitte Rep-Max testen: saubere Maximal-Wiederholungen auf diesem Level (am besten 1-10)."));
-          else if (!E.bw) card.append(emH("p", { class: "why" }, "Bitte Körpergewicht eintragen."));
-          else {
-            const add = pct * (E.bw + rm.kg) * (1 + rm.reps / 30) - E.bw;
-            card.append(emH("p", { class: "why" }, add >= 0.5 ? `Target: ${goal} reps with +${(Math.round(add * 2) / 2)} kg` : `Target: ${goal} reps, bodyweight only. Too light? Use a harder level and retest.`));
-          }
+          else if (!rm.kg) card.append(emH("p", { class: "why" }, `Target: ${t.sets} × ${Math.round(rm.reps * pct)} reps`));
+          else card.append(emH("p", { class: "why" }, `Target: ${t.sets} × ${goal} reps with +${Math.round(pct * rm.kg * (1 + rm.reps / 30) * 2) / 2} kg`));
           const num = (ph, val) => { const f = emH("input", { type: "number", inputMode: "decimal", placeholder: ph, "aria-label": ph, style: "min-width:0;width:7em" }); f.value = val ?? ""; return f; };
           const r = num("Max reps", rm?.reps), w = num("with + kg", rm?.kg);
           r.onchange = w.onchange = () => { if (Number(r.value) > 0) E.rm[key] = { reps: Number(r.value), kg: Number(w.value) || 0 }; else delete E.rm[key];
@@ -2077,13 +2079,13 @@ function strengthProgress() {
   const name = k => { const [m, l] = k.split("|"); return `${dn(m)} · Level ${l}`; };
   box.append(emSel(keys.map(k => [k, name(k)]), strengthMove, v => { strengthMove = v; strengthProgress(); }, "Rep max exercise"));
   const v = E.rmLog.filter(h => h.key === strengthMove).sort((a, b) => a.k.localeCompare(b.k)).slice(-12);
-  const weighted = v.some(h => h.kg > 0) && E.bw > 0;
-  const val = h => weighted ? Math.round((E.bw + h.kg) * (1 + h.reps / 30)) : h.reps;
+  const weighted = v.some(h => h.kg > 0);
+  const val = h => weighted ? Math.round(h.kg * (1 + h.reps / 30)) : h.reps;
   const max = Math.max(1, ...v.map(val));
   const pts = v.map((h, i) => [v.length > 1 ? 15 + i * 330 / (v.length - 1) : 180, 120 - val(h) / max * 100]);
   const chart = emH("div", {});
   chart.innerHTML = `<svg viewBox="0 0 360 130" role="img" aria-label="Rep max over time" width="100%"><polyline points="${pts.join(" ")}" fill="none" style="stroke: var(--accent); stroke-width: 2.5"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" style="fill: var(--accent)"/><text x="${x}" y="${y - 7}" text-anchor="middle" style="fill: var(--muted); font-size: 9px">${val(v[i])}</text>`).join("")}</svg>`;
-  box.append(chart, emH("p", { class: "note" }, weighted ? "Estimated 1RM incl. body weight (kg)." : "Max reps."));
+  box.append(chart, emH("p", { class: "note" }, weighted ? "Estimated 1RM of the added weight (kg)." : "Max reps."));
   v.slice().reverse().forEach(h => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(h.k)} · ${h.reps} reps${h.kg ? ` with +${h.kg} kg` : ""}`)));
 }
 
