@@ -1940,17 +1940,22 @@ function emDayPanel(panel, data) {
       const done = Object.keys(state.days).sort().filter(k => k < viewDate).flatMap(k => (state.days[k].emom || []).flatMap(x => (x.strength || []).map(t => ({ ...t, k }))));
       emSetup.strength.forEach((t, i) => {
         const last = done.filter(h => h.move === t.move).pop();
-        card.append(emH("div", { class: "row" }, emH("label", {}, `Strength ${i + 1}`), emSel(EXERCISES.map(x => [x.name, x.name]), t.move, v => { t.move = v; E.kraftMoves = emSetup.strength.map(y => y.move); save(); render(); }, `Strength ${i + 1}`), emSel([3, 4, 5].map(n => [n, `${n} sets`]), t.sets, v => { t.sets = Number(v); render(); }, "Sets")));
+        card.append(emH("div", { class: "row" }, emH("label", {}, `Strength ${i + 1}`), emSel(EXERCISES.map(x => [x.name, x.name]), t.move, v => { t.move = v; E.kraftMoves = emSetup.strength.map(y => y.move); save(); render(); }, `Strength ${i + 1}`), emSel([3, 4, 5, 6].map(n => [n, `${n} sets`]), t.sets, v => { t.sets = Number(v); render(); }, "Sets")));
         const ladder = ladderOf(EX[t.move]);
         if (t.lvlFor !== t.move) { t.level = Math.min(last?.level || 1, ladder.length); t.lvlFor = t.move; t.reps = ""; t.kg = ""; }
         card.append(emH("div", { class: "row" }, emH("label", {}, "Level"), emSel(ladder.map((n, j) => [j + 1, `${j + 1}. ${n}`]), t.level, v => { t.level = Number(v); render(); }, "Level")));
-        if (EX[t.move].unit === "reps") {
+        if (/^(reps|sec)/.test(EX[t.move].unit)) {
+          const hold = EX[t.move].unit.startsWith("sec");
           E.rm ||= {};
           const key = `${t.move}|${t.level}`, rm = E.rm[key], pct = { 0: 0.75, 1: 0.75, 2: 0.8, 3: 0.9 }[week], goal = week === 3 ? 3 : 5;
-          if (!rm) card.append(emH("p", { class: "why" }, "Bitte Rep-Max testen: saubere Maximal-Wiederholungen auf diesem Level (am besten 1-10)."));
+          if (!rm) card.append(emH("p", { class: "why" }, hold ? "Bitte Max-Haltezeit testen (saubere Sekunden auf diesem Level)." : "Bitte Rep-Max testen: saubere Maximal-Wiederholungen auf diesem Level (am besten 1-10)."));
+          else if (hold) {
+            const row = [[8, 12, "6-8", "5-6"], [13, 18, "9-12", "4-5"], [19, 25, "12-16", "4-5"], [26, 33, "16-20", "3-4"]].find(x => rm.reps >= x[0] && rm.reps <= x[1]);
+            card.append(emH("p", { class: "why" }, row ? `Target: ${row[3]} × ${row[2]} s hold` : rm.reps < 8 ? "Unter 8 s: leichteres Level wählen." : "Über 33 s: schwereres Level wählen."));
+          }
           else if (!rm.kg) card.append(emH("p", { class: "why" }, `Target: ${t.sets} × ${Math.round(rm.reps * pct)} reps`));
           else card.append(emH("p", { class: "why" }, `Target: ${t.sets} × ${goal} reps with +${Math.round(pct * rm.kg * (1 + rm.reps / 30) * 2) / 2} kg`));
-          const num = (ph, val) => { const f = emH("input", { type: "number", inputMode: "decimal", placeholder: ph, "aria-label": ph, style: "min-width:0;width:7em" }); f.value = val ?? ""; return f; };
+          const num = (ph, val) => { const f = emH("input", { type: "number", inputMode: "decimal", placeholder: ph !== "Max reps" ? ph : hold ? "Max hold (s)" : EX[t.move].unit !== "reps" ? "Max per side" : ph, "aria-label": ph, style: "min-width:0;width:7em" }); f.value = val ?? ""; return f; };
           const r = num("Max reps", rm?.reps), w = num("with + kg", rm?.kg);
           r.onchange = w.onchange = () => { if (Number(r.value) > 0) E.rm[key] = { reps: Number(r.value), kg: Number(w.value) || 0 }; else delete E.rm[key];
             E.rmLog = (E.rmLog || []).filter(h => !(h.key === key && h.k === viewDate));
@@ -2079,14 +2084,14 @@ function strengthProgress() {
   const name = k => { const [m, l] = k.split("|"); return `${dn(m)} · Level ${l}`; };
   box.append(emSel(keys.map(k => [k, name(k)]), strengthMove, v => { strengthMove = v; strengthProgress(); }, "Rep max exercise"));
   const v = E.rmLog.filter(h => h.key === strengthMove).sort((a, b) => a.k.localeCompare(b.k)).slice(-12);
-  const weighted = v.some(h => h.kg > 0);
+  const hold = EX[strengthMove.split("|")[0]]?.unit.startsWith("sec"), weighted = !hold && v.some(h => h.kg > 0);
   const val = h => weighted ? Math.round(h.kg * (1 + h.reps / 30)) : h.reps;
   const max = Math.max(1, ...v.map(val));
   const pts = v.map((h, i) => [v.length > 1 ? 15 + i * 330 / (v.length - 1) : 180, 120 - val(h) / max * 100]);
   const chart = emH("div", {});
   chart.innerHTML = `<svg viewBox="0 0 360 130" role="img" aria-label="Rep max over time" width="100%"><polyline points="${pts.join(" ")}" fill="none" style="stroke: var(--accent); stroke-width: 2.5"/>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" style="fill: var(--accent)"/><text x="${x}" y="${y - 7}" text-anchor="middle" style="fill: var(--muted); font-size: 9px">${val(v[i])}</text>`).join("")}</svg>`;
-  box.append(chart, emH("p", { class: "note" }, weighted ? "Estimated 1RM of the added weight (kg)." : "Max reps."));
-  v.slice().reverse().forEach(h => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(h.k)} · ${h.reps} reps${h.kg ? ` with +${h.kg} kg` : ""}`)));
+  box.append(chart, emH("p", { class: "note" }, hold ? "Max hold (seconds)." : weighted ? "Estimated 1RM of the added weight (kg)." : "Max reps."));
+  v.slice().reverse().forEach(h => box.append(emH("p", { class: "variant", style: "font-size:.95rem" }, `${shortDate(h.k)} · ${h.reps} ${hold ? "s" : "reps"}${h.kg ? ` with +${h.kg} kg` : ""}`)));
 }
 
 let emProgressMove = null;
