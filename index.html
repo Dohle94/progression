@@ -163,6 +163,7 @@
     <select id="setupSel" class="field" aria-label="Setup">
       <option value="kraft">Kraft+EMOMs (default)</option>
       <option value="gk">GKsetup</option>
+      <option value="pp">Push/Pull</option>
     </select>
     <div id="gkSettings"></div>
 
@@ -711,7 +712,7 @@ const setCfg = (ex, k, v) => { (state.cfg[ex.name] ||= {})[k] = v; save(); };
 const EXPERIENCE = { beginner: "Beginner", intermediate: "Intermediate", pro: "Pro" };
 const isHold = ex => ex.unit.startsWith("sec");
 const expDelta = () => (state.experience === "beginner" ? -1 : state.experience === "pro" ? 1 : 0);
-const setsOf = (ex, data) => state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta()));
+const setsOf = (ex, data) => (data?.focus?.startsWith("SGK") && data.sets?.[ex.name]) || (state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta())));
 // Training phase: hypertrophy keeps the default ranges (5-10 for the main exercises), strength uses 3-8 reps.
 // Beginners always use 8-15. Holds (seconds) are not affected.
 const phaseRange = ex => isHold(ex) ? [ex.min, ex.max]
@@ -732,7 +733,7 @@ const maxStage = ex => ladderOf(ex).length;
 // read without creating an entry. tf = body focus the day was planned with (upper or lower)
 function peekDay(k) {
   const d = state.days[k], pl = d ? null : planDay(k);
-  return { focus: d?.focus ?? pl?.focus ?? F_NONE, activity: d?.activity ?? pl?.activity ?? A_NONE, reps: d?.reps ?? {}, stretch: !!d?.stretch, bw: d?.bw ?? "", badSleep: !!d?.badSleep,
+  return { focus: d?.focus ?? pl?.focus ?? F_NONE, activity: d?.activity ?? pl?.activity ?? A_NONE, reps: d?.reps ?? {}, stretch: !!d?.stretch, bw: d?.bw ?? "", badSleep: !!d?.badSleep, sets: d?.sets ?? {},
            tf: d ? (d.tf ?? "upper") : state.focus };
 }
 // write (creates the entry)
@@ -742,7 +743,7 @@ function ensureDay(k) {
 }
 
 // An activity (e.g. Jiu-Jitsu) skips the exercises of the muscle groups it trains, today and the day before
-const isSkipped = (ex, data) => data.activity !== A_NONE && (GK_FOCUS.has(data.focus) ? H_NAMES.has(ex.name) : state.activity.groups.includes(ex.group));
+const isSkipped = (ex, data) => data.focus?.startsWith("SGK") ? data.sets?.[ex.name] === 0 : data.activity !== A_NONE && (GK_FOCUS.has(data.focus) ? H_NAMES.has(ex.name) : state.activity.groups.includes(ex.group));
 
 // ============================================================ Logic
 const filledReps = (ex, data) => (data.reps[ex.name] || []).slice(0, 6).map(v => (v === "" || v == null ? NaN : Number(v)));
@@ -1058,7 +1059,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
+  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -1072,6 +1073,7 @@ function render() {
   [A_NONE, A_TODAY, A_NEXT].forEach(v => asel.add(new Option(actLabel(v), v)));
   asel.value = data.activity;
   asel.onchange = () => { ensureDay(viewDate).activity = asel.value; save(); render(); };
+  if (state.setup === "gk" || state.setup === "pp") panel.append(fsel);
   panel.append(asel);
 
   // body weight and "slept badly" for this day
@@ -1121,7 +1123,7 @@ function render() {
     panel.append(gk);
   }
 
-  if (!data.focus.startsWith("SGK") && !(state.setup === "gk" && data.focus === F_NONE) && (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean)))) { emDayPanel(panel, data); return; }
+  if (!data.focus.startsWith("SGK") && !((state.setup === "gk" || state.setup === "pp") && data.focus === F_NONE) && (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean)))) { emDayPanel(panel, data); return; }
 
   const all = slotsOf(data);
   const shown = all.filter(x => !isSkipped(x.ex, data));
@@ -1130,9 +1132,9 @@ function render() {
   if (data.focus === F_NONE) {
     note.textContent = data.activity === A_TODAY
       ? `${state.activity.name} is logged as sport done for this day.`
-      : state.setup === "gk" ? "Free day. Choose GK A or GK B to log a workout." : "Free day. Choose Push, Pull or Full Body to log a workout.";
+      : state.setup === "gk" || state.setup === "pp" ? "Free day. Choose a workout above." : "Free day. Choose Push, Pull or Full Body to log a workout.";
     panel.append(note);
-  } else if (data.activity !== A_NONE) {
+  } else if (data.activity !== A_NONE && !data.focus.startsWith("SGK")) {
     note.textContent = shown.length < all.length
       ? (GK_FOCUS.has(data.focus) ? `${state.activity.name}: H block skipped, main lifts stay.` : `${state.activity.name} trains ${groupsText()}, so those exercises are skipped.`)
       : `${state.activity.name} does not train any exercise of this workout, nothing is skipped.`;
@@ -2213,27 +2215,40 @@ const PIKE = "Pike / Handstand Push-up Progression", GLUTE = "Glute Bridge / Nor
 // five superset pairs per day; pair 1 holds the two vest exercises
 const GKS_DEFAULT = {
   SGKA: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Face Pulls", "Lateral Raises", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Core Pull (Ab Wheel)"],
-  SGKB: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Chin-up", "Dips", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Lying Leg Raises"]
+  SGKB: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Chin-up", "Dips", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Lying Leg Raises"],
+  // Push/Pull: first entry is the standalone anchor, then three supersets
+  SGKPSA: ["Dips", PIKE, "Pistol Squat", "Knee Push-up Progression", GLUTE, "Lateral Raises", "Core 2 Push (Side Plank)"],
+  SGKPLA: ["Pull-up", "Row / FL Pull-up", "RDL Left", "Face Pulls", "RDL Right", "Biceps Curls", "Core Pull (Ab Wheel)"],
+  SGKPSB: [PIKE, "Dips", "Pistol Squat", "Knee Push-up Progression", "Shrimp Squats", "Triceps Extensions", "Core 2 Push (Side Plank)"],
+  SGKPLB: ["Chin-up", "Row / FL Pull-up", "RDL Left", "Face Pulls", "RDL Right", "Biceps Curls", "Lying Leg Raises"]
 };
-Object.assign(FOCUS_LABEL, { SGKA: "GK A", SGKB: "GK B" });
-Object.assign(FOCUS_SHORT, { SGKA: "GK A", SGKB: "GK B" });
+// one-leg RDL per side, so each side gets its own log
+["RDL Left", "RDL Right"].forEach(n => {
+  const base = "Hip Hinge / RDL Progression";
+  EX[n] = { ...EX[base], name: n }; EXERCISES.push(EX[n]); DEFAULT_LADDERS[n] = [...DEFAULT_LADDERS[base]];
+});
+const GKS_NAMES = { SGKA: "GK A", SGKB: "GK B", SGKPSA: "Push A", SGKPLA: "Pull A", SGKPSB: "Push B", SGKPLB: "Pull B" };
+Object.assign(FOCUS_LABEL, GKS_NAMES);
+Object.assign(FOCUS_SHORT, GKS_NAMES);
+const isPP = f => f.startsWith("SGKP");
+const pairOf = (f, i) => isPP(f) ? (i ? (i - 1) >> 1 : -1) : i >> 1;
 const gkSlots = f => state.gkSlots?.[f] || GKS_DEFAULT[f];
 function gkApply() {
   Object.keys(GKS_DEFAULT).forEach(f => {
-    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[i >> 1], 3]).filter(x => EX[x[0]]);
+    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[pairOf(f, i)] || "", pairOf(f, i) < 0 ? 4 : 3]).filter(x => EX[x[0]]);
     Object.values(FOCUS_PATTERNS).forEach(p => { p[f] = pat; });
   });
 }
 function gkSettings() {
-  $("setupSel").value = state.setup === "gk" ? "gk" : "kraft";
-  const gk = state.setup === "gk", box = $("gkSettings");
+  $("setupSel").value = state.setup || "kraft";
+  const gk = state.setup === "gk" || state.setup === "pp", box = $("gkSettings");
   ["omsSettings", "emSettings"].forEach(id => { if ($(id)) $(id).hidden = gk; });
   box.innerHTML = "";
   if (!gk) return;
-  Object.keys(GKS_DEFAULT).forEach(f => {
+  Object.keys(GKS_DEFAULT).filter(f => isPP(f) === (state.setup === "pp")).forEach((f, fi) => {
     const d = emH("details", {}, emH("summary", {}, FOCUS_LABEL[f]));
     gkSlots(f).forEach((name, i) => {
-      const sel = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} pair ${(i >> 1) + 1}` });
+      const sel = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} slot ${i + 1}` });
       EXERCISES.forEach(e => sel.add(new Option(e.name, e.name)));
       sel.value = name;
       sel.onchange = () => {
@@ -2242,9 +2257,11 @@ function gkSettings() {
         list[i] = sel.value;
         (state.gkSlots ||= {})[f] = list;
         save(); gkApply(); renderSettings();
-        box.querySelectorAll("details")[f === "SGKA" ? 0 : 1].open = true;
+        box.querySelectorAll("details")[fi].open = true;
       };
-      if (i % 2 === 0) d.append(emH("p", { class: "note" }, `Superset ${(i >> 1) + 1}`));
+      const p = pairOf(f, i);
+      if (p < 0) d.append(emH("p", { class: "note" }, "Anchor (standalone)"));
+      else if (p !== pairOf(f, i - 1) || i === 0) d.append(emH("p", { class: "note" }, `Superset ${p + 1}`));
       d.append(sel);
     });
     box.append(d);
@@ -2253,7 +2270,24 @@ function gkSettings() {
 const gkSettingsBase = renderSettings;
 renderSettings = function () { gkSettingsBase(); gkSettings(); };
 const gkRenderBase = render;
-render = function () { gkApply(); gkRenderBase(); };
+let setsOpen = false;
+function daySets() {
+  const data = peekDay(viewDate);
+  const fsel = $("panel").querySelector('[aria-label="Focus of this day"]');
+  if (!fsel || !data.focus.startsWith("SGK")) return;
+  const box = emH("details", {}, emH("summary", {}, "Sets for this day"));
+  box.open = setsOpen;
+  box.ontoggle = () => { setsOpen = box.open; };
+  slotsOf(data).forEach(({ ex, ss }) => {
+    const sel = emH("select", { "aria-label": `Sets ${ex.name}` });
+    [0, 1, 2, 3, 4, 5, 6].forEach(n => sel.add(new Option(n ? `${n} sets` : "Skip", n)));
+    sel.value = data.sets?.[ex.name] ?? setsOf(ex, data);
+    sel.onchange = () => { const d = ensureDay(viewDate); (d.sets ||= {})[ex.name] = Number(sel.value); setsOpen = true; save(); render(); };
+    box.append(emH("div", { class: "row" }, emH("span", {}, (ss ? ss + ": " : "") + ex.name), sel));
+  });
+  fsel.after(box);
+}
+render = function () { gkApply(); gkRenderBase(); daySets(); };
 $("setupSel").onchange = () => { state.setup = $("setupSel").value; save(); renderSettings(); };
 
 // ============================================================ Start
