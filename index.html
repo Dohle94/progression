@@ -159,6 +159,13 @@
       <h1>Settings</h1>
     </div>
 
+    <h3>Setup</h3>
+    <select id="setupSel" class="field" aria-label="Setup">
+      <option value="kraft">Kraft+EMOMs (default)</option>
+      <option value="gk">GKsetup</option>
+    </select>
+    <div id="gkSettings"></div>
+
     <h3>Experience</h3>
     <select id="experience" class="field" aria-label="Experience">
       <option value="beginner">Beginner</option>
@@ -1051,7 +1058,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
+  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -1114,7 +1121,7 @@ function render() {
     panel.append(gk);
   }
 
-  if (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean))) { emDayPanel(panel, data); return; }
+  if (!data.focus.startsWith("SGK") && !(state.setup === "gk" && data.focus === F_NONE) && (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean)))) { emDayPanel(panel, data); return; }
 
   const all = slotsOf(data);
   const shown = all.filter(x => !isSkipped(x.ex, data));
@@ -1123,7 +1130,7 @@ function render() {
   if (data.focus === F_NONE) {
     note.textContent = data.activity === A_TODAY
       ? `${state.activity.name} is logged as sport done for this day.`
-      : "Free day. Choose Push, Pull or Full Body to log a workout.";
+      : state.setup === "gk" ? "Free day. Choose GK A or GK B to log a workout." : "Free day. Choose Push, Pull or Full Body to log a workout.";
     panel.append(note);
   } else if (data.activity !== A_NONE) {
     note.textContent = shown.length < all.length
@@ -2200,6 +2207,54 @@ function omsSettings() {
 const omsSettingsBase = renderSettings;
 renderSettings = function () { omsSettingsBase(); omsSettings(); };
 if ($("emSel")) $("emSel").onchange = () => { emProgressMove = $("emSel").value; emProgress(); };
+
+// ============================================================ GKsetup
+const PIKE = "Pike / Handstand Push-up Progression", GLUTE = "Glute Bridge / Nordic Curl Progression";
+// five superset pairs per day; pair 1 holds the two vest exercises
+const GKS_DEFAULT = {
+  SGKA: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Face Pulls", "Lateral Raises", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Core Pull (Ab Wheel)"],
+  SGKB: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Chin-up", "Dips", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Lying Leg Raises"]
+};
+Object.assign(FOCUS_LABEL, { SGKA: "GK A", SGKB: "GK B" });
+Object.assign(FOCUS_SHORT, { SGKA: "GK A", SGKB: "GK B" });
+const gkSlots = f => state.gkSlots?.[f] || GKS_DEFAULT[f];
+function gkApply() {
+  Object.keys(GKS_DEFAULT).forEach(f => {
+    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[i >> 1], 3]).filter(x => EX[x[0]]);
+    Object.values(FOCUS_PATTERNS).forEach(p => { p[f] = pat; });
+  });
+}
+function gkSettings() {
+  $("setupSel").value = state.setup === "gk" ? "gk" : "kraft";
+  const gk = state.setup === "gk", box = $("gkSettings");
+  ["omsSettings", "emSettings"].forEach(id => { if ($(id)) $(id).hidden = gk; });
+  box.innerHTML = "";
+  if (!gk) return;
+  Object.keys(GKS_DEFAULT).forEach(f => {
+    const d = emH("details", {}, emH("summary", {}, FOCUS_LABEL[f]));
+    gkSlots(f).forEach((name, i) => {
+      const sel = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} pair ${(i >> 1) + 1}` });
+      EXERCISES.forEach(e => sel.add(new Option(e.name, e.name)));
+      sel.value = name;
+      sel.onchange = () => {
+        const list = [...gkSlots(f)], other = list.indexOf(sel.value);
+        if (other >= 0) list[other] = list[i];   // no exercise twice: swap
+        list[i] = sel.value;
+        (state.gkSlots ||= {})[f] = list;
+        save(); gkApply(); renderSettings();
+        box.querySelectorAll("details")[f === "SGKA" ? 0 : 1].open = true;
+      };
+      if (i % 2 === 0) d.append(emH("p", { class: "note" }, `Superset ${(i >> 1) + 1}`));
+      d.append(sel);
+    });
+    box.append(d);
+  });
+}
+const gkSettingsBase = renderSettings;
+renderSettings = function () { gkSettingsBase(); gkSettings(); };
+const gkRenderBase = render;
+render = function () { gkApply(); gkRenderBase(); };
+$("setupSel").onchange = () => { state.setup = $("setupSel").value; save(); renderSettings(); };
 
 // ============================================================ Start
 navigator.storage?.persist?.();   // asks the browser not to evict the data automatically
