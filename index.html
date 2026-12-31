@@ -1061,7 +1061,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = state.setup === "free" ? [F_NONE, "FREEM", "EMOM", "SGKA", "SGKB", "SGKZ", "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB", "PUSHM", "PULLM", "LEGSM"] : state.setup === "gk" ? [F_NONE, "SGKA", "SGKB", "SGKZ"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
+  const MODES = state.setup === "free" ? [F_NONE, "FREEM", "STR", "EMOM", "SGKA", "SGKB", "SGKZ", "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB", "PUSHM", "PULLM", "LEGSM"] : state.setup === "gk" ? [F_NONE, "SGKA", "SGKB", "SGKZ"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -1125,7 +1125,7 @@ function render() {
     panel.append(gk);
   }
 
-  if (!data.focus.startsWith("SGK") && !((state.setup === "gk" || state.setup === "pp") && data.focus === F_NONE) && (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean)))) { emDayPanel(panel, data); return; }
+  if (dropdownSetup() ? data.focus === "EMOM" || data.focus === "STR" : !data.focus.startsWith("SGK") && !((state.setup === "gk" || state.setup === "pp") && data.focus === F_NONE) && (data.focus === "EMOM" || data.focus === F_NONE || !Object.values(data.reps || {}).some(v => [].concat(v).some(Boolean)))) { emDayPanel(panel, data); return; }
 
   const all = slotsOf(data);
   const shown = all.filter(x => !isSkipped(x.ex, data));
@@ -1134,7 +1134,7 @@ function render() {
   if (data.focus === F_NONE) {
     note.textContent = data.activity === A_TODAY
       ? `${state.activity.name} is logged as sport done for this day.`
-      : state.setup === "gk" || state.setup === "pp" ? "Free day. Choose a workout above." : "Free day. Choose Push, Pull or Full Body to log a workout.";
+      : dropdownSetup() ? "Free day. Choose a workout above." : "Free day. Choose Push, Pull or Full Body to log a workout.";
     panel.append(note);
   } else if (data.activity !== A_NONE && !data.focus.startsWith("SGK")) {
     note.textContent = shown.length < all.length
@@ -1915,7 +1915,9 @@ function emNextOpt(type) {
 const emDefaultType = k => ({ Mon: "OK A", Tue: "UK + Core", Wed: "OK A", Thu: "OK B", Fri: "UK + Core", Sat: "OK C", Sun: "OK A" })[weekdayOf(k)];
 
 // ---- the day panel for the focus "EMOM"
+const dropdownSetup = () => ["gk", "pp", "free"].includes(state.setup);
 function emDayPanel(panel, data) {
+  const strOnly = dropdownSetup() && data.focus === "STR", emomOnly = dropdownSetup() && !strOnly;
   const jj = false, types = EM_TYPES; // exercises are chosen freely
   const okPlan = pl => !jj || ["Pull-ups", "Rows", "Pike Push-ups", "RDL"].includes(pl.blocks[0][0]);
   const pickOpt = t => { const ps = emPlans(t); let i = emNextOpt(t); if (!okPlan(ps[i])) i = Math.max(0, ps.findIndex(okPlan)); return i; };
@@ -1932,11 +1934,12 @@ function emDayPanel(panel, data) {
     }
     const keepPair = () => { E.pairs[pk] = { moves: emSetup.blocks.map(b => b.move), minutes: emSetup.blocks[0].minutes }; save(); };
     const card = emH("section", { class: "card" });
-    card.append(emH("h2", {}, "Log an EMOM workout"));
+    card.append(emH("h2", {}, strOnly ? "Log a strength block" : "Log an EMOM workout"));
     const pair = () => emSetup.blocks;
     const redo = () => { emSetup = null; save(); render(); };
-    card.append(emH("div", { class: "row" }, emH("label", {}, "Strength block"), emSel([[0, "Off"], [1, "On"]], E.kraftOn ? 1 : 0, v => { E.kraftOn = v == 1; redo(); }, "Strength block")));
-    if (E.kraftOn) {
+    if (!dropdownSetup()) card.append(emH("div", { class: "row" }, emH("label", {}, "Strength block"), emSel([[0, "Off"], [1, "On"]], E.kraftOn ? 1 : 0, v => { E.kraftOn = v == 1; redo(); }, "Strength block")));
+    const strOn = strOnly || (!emomOnly && E.kraftOn);
+    if (strOn) {
       // 3-week wave, starting the Monday after the last test day (a first test of one more exercise does not restart it)
       const log = E.rmLog || [], tests = log.filter(h => h.k <= viewDate && log.some(o => o.key === h.key && o.k < h.k)).map(h => h.k);
       const anchor = (tests.length ? tests : log.map(h => h.k).slice(0, 1)).sort().pop();
@@ -1986,6 +1989,7 @@ function emDayPanel(panel, data) {
         card.append(row, emH("div", { class: "row" }, field("kg", "Added weight (kg)")));
       });
     }
+    if (!strOnly) {
     card.append(emH("div", { class: "row" }, emH("label", {}, "EMOM"), emSel([[0, "Superset"], [1, "One exercise"]], single ? 1 : 0, v => { E.single = v == 1; redo(); }, "EMOM mode")));
     card.append(emH("div", { class: "row" }, emH("label", {}, "Duration"), emSel((single ? [10, 12, 15] : [20, 24, 30]).map(m => [m, `${m} min`]), emSetup.blocks[0].minutes * (single ? 1 : 2), v => { emSetup.blocks.forEach((b, i) => { b.minutes = Number(v) / (single ? 1 : 2); emRefresh(i); }); keepPair(); render(); }, "Duration")));
     emSetup.blocks.forEach((b, bi) => {
@@ -2015,12 +2019,13 @@ function emDayPanel(panel, data) {
         emSel(emRange(0, b.minutes).map(n => [n, n]), b.done3 || 0, v => { b.done3 = Number(v); }, `${b.move} third stage minutes`)));
       card.append(bc);
     });
+    }
     card.append(emH("button", { class: "primary", style: "margin-top:12px;width:100%", onclick: () => {
-      const blocks = emSetup.blocks.filter(b => b.done > 0).map(b => ({ move: b.move, level: emLevel(b.move), reps: b.reps, minutes: b.minutes, done: b.done, target: b.target, reps2: b.reps2 || 0, done2: b.reps2 ? (b.done2 || 0) : 0, reps3: b.reps3 || 0, done3: b.reps3 ? (b.done3 || 0) : 0 }));
-      const strength = E.kraftOn ? emSetup.strength.filter(t => t.reps.trim()) : [];
+      const blocks = strOnly ? [] : emSetup.blocks.filter(b => b.done > 0).map(b => ({ move: b.move, level: emLevel(b.move), reps: b.reps, minutes: b.minutes, done: b.done, target: b.target, reps2: b.reps2 || 0, done2: b.reps2 ? (b.done2 || 0) : 0, reps3: b.reps3 || 0, done3: b.reps3 ? (b.done3 || 0) : 0 }));
+      const strength = strOn ? emSetup.strength.filter(t => t.reps.trim()) : [];
       if (!blocks.length && !strength.length) return;
       const d = ensureDay(viewDate);
-      (d.emom ||= []).push({ type: emSetup.type, plan: emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks, strength }); ensureDay(viewDate).focus = "EMOM";
+      (d.emom ||= []).push({ type: strOnly ? "Strength" : emSetup.type, plan: strOnly ? "" : emSetup.blocks.map(b => `${b.move} ${b.minutes}`).join(" + "), ts: Date.now(), blocks, strength }); ensureDay(viewDate).focus = strOnly ? "STR" : "EMOM";
       blocks.forEach(b => { emS().start[b.move] ??= b.level; });
       save(); emSetup = null; render();
     } }, "Save workout"));
@@ -2028,6 +2033,7 @@ function emDayPanel(panel, data) {
   }
   (day?.emom || []).forEach((s, si) => panel.append(emH("section", { class: "card" },
     emH("h2", {}, s.type, emH("span", { class: "variant" }, s.plan)),
+    (s.strength || []).map(t => emH("p", { class: "variant" }, `${t.move}: ${t.reps} ${t.kg ? "+ " + t.kg + " kg" : ""}`)),
     s.blocks.map(b => emH("p", { class: "variant" }, `${b.move}: ${b.done} of ${b.minutes} min × ${b.reps} reps = ${b.reps * b.done}${b.done2 ? ` + ${b.done2} min × ${b.reps2} reps` : ""}${b.done3 ? ` + ${b.done3} min × ${b.reps3} reps` : ""}${b.done2 || b.done3 ? ` = ${emTot(b)} total` : ""} (level ${b.level})`)),
     emH("button", { class: "small", onclick: () => { if (confirm("Delete this EMOM workout?")) { day.emom.splice(si, 1); save(); emSetup = null; render(); } } }, "Delete"))));
 }
@@ -2232,7 +2238,8 @@ const GKS_DEFAULT = {
   EX[n] = { ...EX[base], name: n }; EXERCISES.push(EX[n]); DEFAULT_LADDERS[n] = [...DEFAULT_LADDERS[base]];
 });
 const GKS_NAMES = { SGKA: "GK A", SGKB: "GK B", SGKZ: "Pull", SGKPSA: "Push A", SGKPLA: "Pull A", SGKPSB: "Push B", SGKPLB: "Pull B" };
-Object.assign(FOCUS_LABEL, GKS_NAMES);
+Object.assign(FOCUS_LABEL, GKS_NAMES, { STR: "Strength block" });
+FOCUS_SHORT.STR = "Str";
 // dumbbell row: each level is one weight step
 const DB = "Dumbbell Row (KH)";
 EX[DB] = { ...EX["Row / FL Pull-up"], name: DB }; EXERCISES.push(EX[DB]);
@@ -2305,6 +2312,10 @@ function weekSets() {
       if (g in sum) sum[g] += filledReps(EX[name], data).filter(n => n > 0).length;
     });
   }
+  for (let i = 0; i < 7; i++) (state.days[addDays(mon, i)]?.emom || []).forEach(x => (x.strength || []).forEach(t => {
+    const g = EX[t.move]?.group;
+    if (g in sum) sum[g] += String(t.reps).split(",").filter(n => Number(n) > 0).length;
+  }));
   $("panel").append(emH("p", { class: "note" }, `This week's logged sets · Push ${sum.Push} · Pull ${sum.Pull} · Legs ${sum.Legs}`));
 }
 render = function () { gkApply(); gkRenderBase(); daySets(); weekSets(); };
