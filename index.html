@@ -164,6 +164,7 @@
       <option value="kraft">Kraft+EMOMs (default)</option>
       <option value="gk">GKsetup</option>
       <option value="pp">Push/Pull</option>
+      <option value="free">Free Planung</option>
     </select>
     <div id="gkSettings"></div>
 
@@ -712,7 +713,7 @@ const setCfg = (ex, k, v) => { (state.cfg[ex.name] ||= {})[k] = v; save(); };
 const EXPERIENCE = { beginner: "Beginner", intermediate: "Intermediate", pro: "Pro" };
 const isHold = ex => ex.unit.startsWith("sec");
 const expDelta = () => (state.experience === "beginner" ? -1 : state.experience === "pro" ? 1 : 0);
-const setsOf = (ex, data) => (data?.focus?.startsWith("SGK") && data.sets?.[ex.name]) || (state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta())));
+const setsOf = (ex, data) => (ownSets(data?.focus) && data.sets?.[ex.name]) || (state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta())));
 // Training phase: hypertrophy keeps the default ranges (5-10 for the main exercises), strength uses 3-8 reps.
 // Beginners always use 8-15. Holds (seconds) are not affected.
 const phaseRange = ex => isHold(ex) ? [ex.min, ex.max]
@@ -743,7 +744,8 @@ function ensureDay(k) {
 }
 
 // An activity (e.g. Jiu-Jitsu) skips the exercises of the muscle groups it trains, today and the day before
-const isSkipped = (ex, data) => data.focus?.startsWith("SGK") ? data.sets?.[ex.name] === 0 : data.activity !== A_NONE && (GK_FOCUS.has(data.focus) ? H_NAMES.has(ex.name) : state.activity.groups.includes(ex.group));
+const ownSets = f => !!f && (f.startsWith("SGK") || f === "FREEM");
+const isSkipped = (ex, data) => ownSets(data.focus) ? data.sets?.[ex.name] === 0 : data.activity !== A_NONE && (GK_FOCUS.has(data.focus) ? H_NAMES.has(ex.name) : state.activity.groups.includes(ex.group));
 
 // ============================================================ Logic
 const filledReps = (ex, data) => (data.reps[ex.name] || []).slice(0, 6).map(v => (v === "" || v == null ? NaN : Number(v)));
@@ -1059,7 +1061,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB", "SGKZ"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
+  const MODES = state.setup === "free" ? [F_NONE, "FREEM", "EMOM", "SGKA", "SGKB", "SGKZ", "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB", "PUSHM", "PULLM", "LEGSM"] : state.setup === "gk" ? [F_NONE, "SGKA", "SGKB", "SGKZ"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -1073,7 +1075,7 @@ function render() {
   [A_NONE, A_TODAY, A_NEXT].forEach(v => asel.add(new Option(actLabel(v), v)));
   asel.value = data.activity;
   asel.onchange = () => { ensureDay(viewDate).activity = asel.value; save(); render(); };
-  if (state.setup === "gk" || state.setup === "pp") panel.append(fsel);
+  if (["gk", "pp", "free"].includes(state.setup)) panel.append(fsel);
   panel.append(asel);
 
   // body weight and "slept badly" for this day
@@ -2247,11 +2249,11 @@ function gkApply() {
 }
 function gkSettings() {
   $("setupSel").value = state.setup || "kraft";
-  const gk = state.setup === "gk" || state.setup === "pp", box = $("gkSettings");
-  ["omsSettings", "emSettings"].forEach(id => { if ($(id)) $(id).hidden = gk; });
+  const free = state.setup === "free", gk = free || state.setup === "gk" || state.setup === "pp", box = $("gkSettings");
+  ["omsSettings", "emSettings"].forEach(id => { if ($(id)) $(id).hidden = gk && !free; });
   box.innerHTML = "";
   if (!gk) return;
-  Object.keys(GKS_DEFAULT).filter(f => isPP(f) === (state.setup === "pp")).forEach((f, fi) => {
+  Object.keys(GKS_DEFAULT).filter(f => free || isPP(f) === (state.setup === "pp")).forEach((f, fi) => {
     const d = emH("details", {}, emH("summary", {}, FOCUS_LABEL[f]));
     gkSlots(f).forEach((name, i) => {
       const sel = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} slot ${i + 1}` });
@@ -2280,7 +2282,7 @@ let setsOpen = false;
 function daySets() {
   const data = peekDay(viewDate);
   const fsel = $("panel").querySelector('[aria-label="Focus of this day"]');
-  if (!fsel || !data.focus.startsWith("SGK")) return;
+  if (!ownSets(data.focus) || (!fsel && data.focus !== "FREEM")) return;
   const box = emH("details", {}, emH("summary", {}, "Sets for this day"));
   box.open = setsOpen;
   box.ontoggle = () => { setsOpen = box.open; };
@@ -2291,9 +2293,21 @@ function daySets() {
     sel.onchange = () => { const d = ensureDay(viewDate); (d.sets ||= {})[ex.name] = Number(sel.value); setsOpen = true; save(); render(); };
     box.append(emH("div", { class: "row" }, emH("span", {}, (ss ? ss + ": " : "") + ex.name), sel));
   });
-  fsel.after(box);
+  if (fsel) fsel.after(box); else $("panel").append(box);
 }
-render = function () { gkApply(); gkRenderBase(); daySets(); };
+// logged sets (rows with reps) per area, Monday to Sunday
+function weekSets() {
+  const sum = { Push: 0, Pull: 0, Legs: 0 }, mon = mondayOf(viewDate);
+  for (let i = 0; i < 7; i++) {
+    const data = peekDay(addDays(mon, i));
+    Object.keys(data.reps).forEach(name => {
+      const g = EX[name]?.group;
+      if (g in sum) sum[g] += filledReps(EX[name], data).filter(n => n > 0).length;
+    });
+  }
+  $("panel").append(emH("p", { class: "note" }, `This week's logged sets · Push ${sum.Push} · Pull ${sum.Pull} · Legs ${sum.Legs}`));
+}
+render = function () { gkApply(); gkRenderBase(); daySets(); weekSets(); };
 $("setupSel").onchange = () => { state.setup = $("setupSel").value; save(); renderSettings(); };
 
 // ============================================================ Start
