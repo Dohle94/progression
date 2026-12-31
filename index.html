@@ -1059,7 +1059,7 @@ function render() {
   const fsel = document.createElement("select");
   fsel.className = "mode";
   fsel.setAttribute("aria-label", "Focus of this day");
-  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
+  const MODES = state.setup === "gk" ? [F_NONE, "SGKA", "SGKB", "SGKZ"] : state.setup === "pp" ? [F_NONE, "SGKPSA", "SGKPLA", "SGKPSB", "SGKPLB"] : [F_NONE, "EMOM", "PUSHM", "PULLM", "LEGSM", "FREEM"];
   if (!MODES.includes(data.focus)) MODES.push(data.focus); // keep older logged days readable
   const NEW_LABEL = { PUSHM: "Push modular", PULLM: "Pull modular", LEGSM: "Legs modular" };
   MODES.forEach(v => fsel.add(new Option(NEW_LABEL[v] || FOCUS_LABEL[v] || v, v)));
@@ -2216,6 +2216,8 @@ const PIKE = "Pike / Handstand Push-up Progression", GLUTE = "Glute Bridge / Nor
 const GKS_DEFAULT = {
   SGKA: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Face Pulls", "Lateral Raises", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Core Pull (Ab Wheel)"],
   SGKB: ["Pull-up", "Knee Push-up Progression", "Row / FL Pull-up", PIKE, "Chin-up", "Dips", "Pistol Squat", "Core 2 Push (Side Plank)", GLUTE, "Lying Leg Raises"],
+  // Pull day for GKsetup: two standalone exercises, then one superset
+  SGKZ: ["Pull-up", "Row / FL Pull-up", "Face Pulls", "Biceps Curls"],
   // Push/Pull: first entry is the standalone anchor, then three supersets
   SGKPSA: ["Dips", PIKE, "Pistol Squat", "Knee Push-up Progression", GLUTE, "Lateral Raises", "Core 2 Push (Side Plank)"],
   SGKPLA: ["Pull-up", "Row / FL Pull-up", "RDL Left", "Face Pulls", "RDL Right", "Biceps Curls", "Core Pull (Ab Wheel)"],
@@ -2227,15 +2229,19 @@ const GKS_DEFAULT = {
   const base = "Hip Hinge / RDL Progression";
   EX[n] = { ...EX[base], name: n }; EXERCISES.push(EX[n]); DEFAULT_LADDERS[n] = [...DEFAULT_LADDERS[base]];
 });
-const GKS_NAMES = { SGKA: "GK A", SGKB: "GK B", SGKPSA: "Push A", SGKPLA: "Pull A", SGKPSB: "Push B", SGKPLB: "Pull B" };
+const GKS_NAMES = { SGKA: "GK A", SGKB: "GK B", SGKZ: "Pull", SGKPSA: "Push A", SGKPLA: "Pull A", SGKPSB: "Push B", SGKPLB: "Pull B" };
 Object.assign(FOCUS_LABEL, GKS_NAMES);
+// dumbbell row: each level is one weight step
+const DB = "Dumbbell Row (KH)";
+EX[DB] = { ...EX["Row / FL Pull-up"], name: DB }; EXERCISES.push(EX[DB]);
+DEFAULT_LADDERS[DB] = [6, 8, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 35, 40].map(kg => `Dumbbell Row ${kg} kg per arm`);
 Object.assign(FOCUS_SHORT, GKS_NAMES);
 const isPP = f => f.startsWith("SGKP");
-const pairOf = (f, i) => isPP(f) ? (i ? (i - 1) >> 1 : -1) : i >> 1;
+const pairOf = (f, i) => f === "SGKZ" ? (i < 2 ? -1 : 0) : isPP(f) ? (i ? (i - 1) >> 1 : -1) : i >> 1;
 const gkSlots = f => state.gkSlots?.[f] || GKS_DEFAULT[f];
 function gkApply() {
   Object.keys(GKS_DEFAULT).forEach(f => {
-    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[pairOf(f, i)] || "", pairOf(f, i) < 0 ? 4 : 3]).filter(x => EX[x[0]]);
+    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[pairOf(f, i)] || "", isPP(f) && pairOf(f, i) < 0 ? 4 : 3]).filter(x => EX[x[0]]);
     Object.values(FOCUS_PATTERNS).forEach(p => { p[f] = pat; });
   });
 }
@@ -2260,7 +2266,7 @@ function gkSettings() {
         box.querySelectorAll("details")[fi].open = true;
       };
       const p = pairOf(f, i);
-      if (p < 0) d.append(emH("p", { class: "note" }, "Anchor (standalone)"));
+      if (p < 0) d.append(emH("p", { class: "note" }, isPP(f) ? "Anchor (standalone)" : "Standalone"));
       else if (p !== pairOf(f, i - 1) || i === 0) d.append(emH("p", { class: "note" }, `Superset ${p + 1}`));
       d.append(sel);
     });
