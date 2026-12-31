@@ -5,23 +5,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>TB Cycle</title>
 <style>
-:root{--bg:#eef0ea;--card:#fff;--ink:#1c2118;--mut:#646b5c;--line:#d3d8ca;--acc:#4d6b2f;--on:#fff;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#151912;--card:#20261c;--ink:#e8ecdf;--mut:#9ea692;--line:#353d2e;--acc:#a9c77d;--on:#151912;color-scheme:dark}}
+:root{--bg:#EDF0F3;--surface:#FFFFFF;--ink:#16222E;--muted:#5B6B7A;--line:#D3DAE1;--accent:#1F5FBF;--ok:#2E7D4F;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#11181F;--surface:#1A242E;--ink:#E8EDF2;--muted:#93A1AF;--line:#2B3844;--accent:#6FA3F0;--ok:#6CC391;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 12px calc(80px + env(safe-area-inset-bottom))}
-main{max-width:560px;margin:auto}
-h1{font-size:1.5rem}h2{font-size:1.1rem;margin:20px 0 8px}
-.c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
-.r{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0}
-.m{color:var(--mut);font-size:.85rem}.big{font-size:1.4rem;color:var(--acc);font-weight:700}
-input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
-select{max-width:100%}input[type=number]{width:80px}.w{width:100%}
-button.p{background:var(--acc);color:var(--on);border:0;font-weight:700}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;padding:14px 0}nav button.on{color:var(--acc);font-weight:700}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0}h2{font-size:1.05rem;margin:18px 0 8px}
+button,select,input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px;min-width:0}
+button:disabled{opacity:.4}
+.top,.weekbar,.r{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 12px}
+.top button{padding:8px}.weekbar strong{flex:1;text-align:center}.weekbar button{flex:0 0 44px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:14px}
+.days button{padding:6px 0;font-size:.78rem;line-height:1.25;white-space:pre-line;min-height:58px}
+.days button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.c{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.head span,.m{color:var(--muted);font-size:.85rem}
+.target{color:var(--accent);font-weight:600;font-size:.95rem;margin:6px 0 2px}
+.sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.sets input{width:100%;text-align:center}
+input[type=number]{width:90px}.w{width:100%;margin-bottom:8px}
+button.p{background:var(--accent);color:#fff;border-color:var(--accent)}
 svg{width:100%;height:auto}
 </style></head><body>
-<main id="app"></main><nav id="nav"></nav>
+<main id="app"></main>
 <script>
 const KEY='tbcycle.v1'; // own key: does not touch your other app
 const LIB='Pull-up,Chin-up,Weighted Pull-up,Dips,Deep Push-up (vest),Decline Push-up,Pike Push-up,Pistol Squat,Inverted Row,DB Row,DB Floor Press,DB Overhead Press,DB Romanian Deadlift,Single-leg DB RDL,DB Goblet Squat,DB Bulgarian Split Squat,DB Reverse Lunge,DB Hip Thrust,DB Lateral Raise,DB Rear Delt Fly,DB Curl,DB Hammer Curl,DB Overhead Triceps Extension,DB Shrug,DB Pullover,Face Pull (band),Ab Wheel,Leg Raise,Glute Bridge'.split(',');
@@ -60,34 +65,46 @@ const reps=(rm,p)=>Math.max(1,Math.round(rm*p/100+1e-9));
 const opts=(a,sel)=>a.map(x=>`<option ${x==sel?'selected':''}>${esc(x)}</option>`).join('');
 const next=()=>{const done=new Set(db.logs.map(l=>l.id));const i=S.findIndex(s=>!done.has(s.id));return i<0?S.length-1:i};
 
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const wk=x=>x.week+{'Grey Man':0,'Bridge week':6,'Specificity Bravo':7,'Operator I/A':10}[x.block];
+const lastOf=e=>[...db.logs].reverse().flatMap(l=>l.items).find(i=>i.ex==e);
+const rp=i=>Array.isArray(i.reps)?i.reps.join(' / '):i.sets+' × '+i.reps;
+const goWeek=w=>{cur=S.findIndex(x=>wk(x)==w);render()};
 const views={
 Train(){
- if(cur===null)cur=next();const s=S[cur];let n=0;
- let h=`<h1>${s.block}</h1><select class="w" onchange="cur=+this.value;render()">${S.map((x,i)=>`<option value="${i}" ${i==cur?'selected':''}>${db.logs.some(l=>l.id==x.id)?'✓ ':''}${x.block}, week ${x.week}, ${x.day}</option>`).join('')}</select>`;
- for(const[c,sets,p]of s.parts){h+=`<h2>${esc(c)}: ${p}%</h2>`;
-  for(const e of db.clusters[c]){const rm=db.rm[e],last=[...db.logs].reverse().flatMap(l=>l.items).find(i=>i.ex==e);
-   h+=`<div class="c" data-ex="${esc(e)}" data-t="${rm?reps(rm,p):''}" data-rm="${rm||''}"><b>${esc(e)}</b><div class="big">${rm?sets+' × '+reps(rm,p):'Add rep max in Settings'}</div>
-   <div class="m">${last?`Last: ${last.sets} × ${last.reps}`:'No log yet'}</div>
-   <div class="r"><label>Sets <input type="number" id="s${n}" inputmode="numeric"></label><label>Reps <input type="number" id="r${n}" inputmode="numeric" value="${rm?reps(rm,p):''}"></label></div></div>`;n++}}
- return h+`<button class="p w" onclick="finish()">Save workout</button>`},
+ if(cur===null)cur=next();const s=S[cur],w=wk(s),log=db.logs.find(l=>l.id==s.id);
+ let h=`<div class="top"><h1>Progression TB</h1><div><button onclick="go('Progress')">Progress</button> <button onclick="go('Profile')">Profile</button> <button onclick="go('Settings')">Settings</button></div></div>
+ <div class="weekbar"><button aria-label="Previous week" ${w==1?'disabled':''} onclick="goWeek(${w-1})">‹</button><strong>Week ${w} of 16<br><span class="m">${s.block}, week ${s.week}</span></strong><button aria-label="Next week" ${w==16?'disabled':''} onclick="goWeek(${w+1})">›</button></div><div class="days">`;
+ for(const d of DAYS){const i=S.findIndex(x=>wk(x)==w&&x.day==d);
+  h+=i<0?`<button disabled>${d}\n${d=='Tue'?'JJ':'Rest'}</button>`:`<button class="${i==cur?'on':''}" onclick="cur=${i};render()">${d}\n${db.logs.some(l=>l.id==S[i].id)?'✓':'TB'}</button>`}
+ h+='</div>';
+ for(const[c,sets,p]of s.parts){h+=`<h2>${esc(c)}</h2>`;
+  for(const e of db.clusters[c]){const rm=db.rm[e],t=rm?reps(rm,p):'',last=lastOf(e),done=log&&log.items.find(i=>i.ex==e);
+   const vals=done?(Array.isArray(done.reps)?done.reps:Array(done.sets).fill(done.reps)):[];
+   const n=Math.max(vals.length,Math.min(5,+String(sets).split('–').pop()));
+   h+=`<div class="c" data-ex="${esc(e)}" data-t="${t}" data-rm="${rm||''}"><div class="head"><b>${esc(e)}</b><span>${rm?'Rep max '+rm:''}</span></div>
+   <div class="target">${rm?`Target: ${sets} × ${t} (${p}%)`:'Add rep max in Settings'}</div><div class="m">${last?'Last: '+rp(last):'No log yet'}</div>
+   <div class="sets">${Array.from({length:n},(_,k)=>`<input type="number" inputmode="numeric" aria-label="Set ${k+1}" placeholder="${t||'Set '+(k+1)}" value="${vals[k]??''}">`).join('')}</div><button onclick="addSet(this)">Add set</button></div>`}}
+ return h+`<button class="p w" onclick="finish()">Save workout</button><h2>Export</h2><button class="p w" onclick="csv()">Export CSV</button><button class="w" onclick="backup()">Save backup (JSON)</button><label class="m">Restore backup<input class="w" type="file" accept=".json" onchange="restore(this.files[0])"></label>`},
 Progress(){
  const names=[...MEAS,...db.ex.filter(e=>db.hist.some(x=>x.ex==e)).map(e=>'Rep max: '+e)];
  const data=metric.startsWith('Rep max: ')?db.hist.filter(x=>x.ex==metric.slice(9)).map(x=>[x.date,x.rm]):db.body.filter(b=>b[metric]!=null).map(b=>[b.date,b[metric]]);
- return `<h1>Progress</h1><select class="w" onchange="metric=this.value;render()">${opts(names,metric)}</select><div class="c">${graph(data)}</div><h2>Workouts</h2>`+
- ([...db.logs].reverse().slice(0,20).map(l=>`<div class="c"><b>${l.date}</b> ${esc(l.id.replaceAll('|',', '))}<div class="m">${l.items.map(i=>`${esc(i.ex)} ${i.sets}×${i.reps}`).join('<br>')}</div></div>`).join('')||'<p class="m">Save your first workout to see it here.</p>')},
+ return `<div class="top"><button onclick="go('Train')">‹ Back</button><h1>Progress</h1></div><select class="w" onchange="metric=this.value;render()">${opts(names,metric)}</select><div class="c">${graph(data)}</div><h2>Workouts</h2>`+
+ ([...db.logs].reverse().slice(0,20).map(l=>`<div class="c"><b>${l.date}</b> ${esc(l.id.replaceAll('|',', '))}<div class="m">${l.items.map(i=>`${esc(i.ex)} ${rp(i)}`).join('<br>')}</div></div>`).join('')||'<p class="m">Save your first workout to see it here.</p>')},
 Profile(){
  const b=db.body.find(x=>x.date==today())||{};
- return `<h1>Profile</h1><div class="c"><label class="r">Date <input type="date" id="bd" value="${today()}"></label>${MEAS.map((m,i)=>`<label class="r">${m}<input type="number" step="0.1" inputmode="decimal" id="m${i}" value="${b[m]??''}"></label>`).join('')}<button class="p w" onclick="saveBody()">Save measurements</button></div>`},
+ return `<div class="top"><button onclick="go('Train')">‹ Back</button><h1>Profile</h1></div><div class="c"><label class="r">Date <input type="date" id="bd" value="${today()}"></label>${MEAS.map((m,i)=>`<label class="r">${m}<input type="number" step="0.1" inputmode="decimal" id="m${i}" value="${b[m]??''}"></label>`).join('')}<button class="p w" onclick="saveBody()">Save measurements</button></div>`},
 Settings(){
- return `<h1>Settings</h1><h2>Rep max</h2><p class="m">Clean reps at the load you train with (vest or dumbbells).</p><div class="c">${db.ex.map((e,i)=>`<label class="r">${esc(e)}<input type="number" inputmode="numeric" value="${db.rm[e]||''}" onchange="setRM(${i},this.value)"></label>`).join('')}
+ return `<div class="top"><button onclick="go('Train')">‹ Back</button><h1>Settings</h1></div><h2>Rep max</h2><p class="m">Clean reps at the load you train with (vest or dumbbells).</p><div class="c">${db.ex.map((e,i)=>`<label class="r">${esc(e)}<input type="number" inputmode="numeric" value="${db.rm[e]||''}" onchange="setRM(${i},this.value)"></label>`).join('')}
  <div class="r"><input class="w" id="nx" placeholder="New exercise"><button onclick="newEx()">Add</button></div></div><h2>Clusters</h2>`+
- Object.entries(db.clusters).map(([c,l],ci)=>`<div class="c"><b>${c}</b>${l.map((e,i)=>`<div class="r"><select class="w" onchange="edit(${ci},${i},this.value)">${opts(db.ex,e)}</select><button aria-label="Remove" onclick="edit(${ci},${i})">✕</button></div>`).join('')}<button onclick="edit(${ci},-1,db.ex[0])">Add exercise</button></div>`).join('')+
- `<h2>Data</h2><div class="c"><div class="r"><button onclick="backup()">Export backup</button><button onclick="csv()">Export CSV</button></div><label>Restore backup <input class="w" type="file" accept=".json" onchange="restore(this.files[0])"></label></div>`}
+ Object.entries(db.clusters).map(([c,l],ci)=>`<div class="c"><b>${c}</b>${l.map((e,i)=>`<div class="r"><select class="w" onchange="edit(${ci},${i},this.value)">${opts(db.ex,e)}</select><button aria-label="Remove" onclick="edit(${ci},${i})">✕</button></div>`).join('')}<button onclick="edit(${ci},-1,db.ex[0])">Add exercise</button></div>`).join('')}
 };
-function render(){const y=scrollY;$('app').innerHTML=views[tab]();$('nav').innerHTML=Object.keys(views).map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';scrollTo(0,0);render()">${t}</button>`).join('');scrollTo(0,y)}
+function render(){const y=scrollY;$('app').innerHTML=views[tab]();scrollTo(0,y)}
+function go(t){tab=t;render();scrollTo(0,0)}
+function addSet(b){const g=b.previousElementSibling,x=g.lastElementChild.cloneNode();x.value='';x.setAttribute('aria-label','Set '+(g.children.length+1));g.appendChild(x)}
 function finish(){
- const items=[...document.querySelectorAll('[data-ex]')].map((d,n)=>({ex:d.dataset.ex,target:+d.dataset.t,rm:+d.dataset.rm,sets:+$('s'+n).value,reps:+$('r'+n).value})).filter(i=>i.sets>0&&i.reps>0);
- if(!items.length){alert('Enter the sets you did.');return}
+  const items=[...document.querySelectorAll('[data-ex]')].map(d=>{const r=[...d.querySelectorAll('.sets input')].map(x=>+x.value).filter(v=>v>0);return{ex:d.dataset.ex,target:+d.dataset.t,rm:+d.dataset.rm,sets:r.length,reps:r}}).filter(i=>i.sets);
+ if(!items.length){alert('Enter your reps.');return}
  db.logs=db.logs.filter(l=>l.id!=S[cur].id);db.logs.push({id:S[cur].id,date:today(),items});save();cur=null;scrollTo(0,0);render();alert('Workout saved')}
 function setRM(i,v){const e=db.ex[i],d=today();db.hist=db.hist.filter(x=>!(x.ex==e&&x.date==d));
  if(+v>0){db.rm[e]=+v;db.hist.push({date:d,ex:e,rm:+v})}else delete db.rm[e];save()}
@@ -103,7 +120,7 @@ function file(name,text,type){const a=document.createElement('a');a.href=URL.cre
 function backup(){file(`tb-backup-${today()}.json`,JSON.stringify(db),'application/json')}
 function csv(){
  const rows=[['type','date','session','name','sets','reps','target','value']];
- db.logs.forEach(l=>l.items.forEach(i=>rows.push(['workout',l.date,l.id.replaceAll('|',' '),i.ex,i.sets,i.reps,i.target,i.rm])));
+ db.logs.forEach(l=>l.items.forEach(i=>rows.push(['workout',l.date,l.id.replaceAll('|',' '),i.ex,i.sets,[].concat(i.reps).join(' / '),i.target,i.rm])));
  db.hist.forEach(x=>rows.push(['repmax',x.date,'',x.ex,'','','',x.rm]));
  db.body.forEach(b=>MEAS.forEach(m=>b[m]!=null&&rows.push(['measure',b.date,'',m,'','','',b[m]])));
  file(`tb-${today()}.csv`,'\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replaceAll('"','""')}"`).join(';')).join('\n'),'text/csv')}
