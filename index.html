@@ -713,7 +713,7 @@ const setCfg = (ex, k, v) => { (state.cfg[ex.name] ||= {})[k] = v; save(); };
 const EXPERIENCE = { beginner: "Beginner", intermediate: "Intermediate", pro: "Pro" };
 const isHold = ex => ex.unit.startsWith("sec");
 const expDelta = () => (state.experience === "beginner" ? -1 : state.experience === "pro" ? 1 : 0);
-const setsOf = (ex, data) => (ownSets(data?.focus) && data.sets?.[ex.name]) || (state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta())));
+const setsOf = (ex, data) => (ownSets(data?.focus) && data.sets?.[ex.name]) || ((data?.focus?.startsWith("SGKP") ? patternSets(ex, data) : null) ?? state.cfg[ex.name]?.sets ?? Math.min(6, Math.max(2, (patternSets(ex, data) ?? ex.sets) + expDelta())));
 // Training phase: hypertrophy keeps the default ranges (5-10 for the main exercises), strength uses 3-8 reps.
 // Beginners always use 8-15. Holds (seconds) are not affected.
 const phaseRange = ex => isHold(ex) ? [ex.min, ex.max]
@@ -2246,11 +2246,13 @@ EX[DB] = { ...EX["Row / FL Pull-up"], name: DB }; EXERCISES.push(EX[DB]);
 DEFAULT_LADDERS[DB] = [6, 8, 10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 35, 40].map(kg => `Dumbbell Row ${kg} kg per arm`);
 Object.assign(FOCUS_SHORT, GKS_NAMES);
 const isPP = f => f.startsWith("SGKP");
-const pairOf = (f, i) => f === "SGKZ" ? (i < 2 ? -1 : 0) : isPP(f) ? (i ? (i - 1) >> 1 : -1) : i >> 1;
-const gkSlots = f => state.gkSlots?.[f] || GKS_DEFAULT[f];
+const pairOf = (f, i) => f === "SGKZ" ? (i < 2 ? -1 : 0) : isPP(f) ? -1 : i >> 1;
+// Push/Pull A/B: 9 free fields ("" = empty), each with its own number of sets
+const gkSlots = f => { const l = state.gkSlots?.[f] || GKS_DEFAULT[f]; return f.startsWith("SGKP") ? Array.from({ length: 9 }, (_, i) => l[i] || "") : l; };
+const ppSets = (f, i) => state.gkSets?.[f]?.[i] ?? (i ? 3 : 4);
 function gkApply() {
   Object.keys(GKS_DEFAULT).forEach(f => {
-    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[pairOf(f, i)] || "", isPP(f) && pairOf(f, i) < 0 ? 4 : 3]).filter(x => EX[x[0]]);
+    const pat = gkSlots(f).map((n, i) => [n, "ABCDE"[pairOf(f, i)] || "", isPP(f) ? ppSets(f, i) : 3]).filter(x => EX[x[0]]);
     Object.values(FOCUS_PATTERNS).forEach(p => { p[f] = pat; });
   });
 }
@@ -2264,20 +2266,33 @@ function gkSettings() {
     const d = emH("details", {}, emH("summary", {}, FOCUS_LABEL[f]));
     gkSlots(f).forEach((name, i) => {
       const sel = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} slot ${i + 1}` });
+      if (isPP(f)) sel.add(new Option("– leer –", ""));
       EXERCISES.forEach(e => sel.add(new Option(e.name, e.name)));
       sel.value = name;
       sel.onchange = () => {
         const list = [...gkSlots(f)], other = list.indexOf(sel.value);
-        if (other >= 0) list[other] = list[i];   // no exercise twice: swap
+        if (sel.value && other >= 0) list[other] = list[i];   // no exercise twice: swap
         list[i] = sel.value;
         (state.gkSlots ||= {})[f] = list;
         save(); gkApply(); renderSettings();
         box.querySelectorAll("details")[fi].open = true;
       };
-      const p = pairOf(f, i);
-      if (p < 0) d.append(emH("p", { class: "note" }, isPP(f) ? "Anchor (standalone)" : "Standalone"));
-      else if (p !== pairOf(f, i - 1) || i === 0) d.append(emH("p", { class: "note" }, `Superset ${p + 1}`));
-      d.append(sel);
+      if (isPP(f)) {
+        const num = emH("select", { class: "field", "aria-label": `${FOCUS_LABEL[f]} sets ${i + 1}` });
+        [1, 2, 3, 4, 5, 6].forEach(n => num.add(new Option(`${n} sets`, n)));
+        num.value = ppSets(f, i);
+        num.onchange = () => {
+          ((state.gkSets ||= {})[f] ||= [])[i] = Number(num.value);
+          save(); gkApply(); renderSettings();
+          box.querySelectorAll("details")[fi].open = true;
+        };
+        d.append(emH("p", { class: "note" }, `Exercise ${i + 1}`), sel, num);
+      } else {
+        const p = pairOf(f, i);
+        if (p < 0) d.append(emH("p", { class: "note" }, "Standalone"));
+        else if (p !== pairOf(f, i - 1) || i === 0) d.append(emH("p", { class: "note" }, `Superset ${p + 1}`));
+        d.append(sel);
+      }
     });
     box.append(d);
   });
